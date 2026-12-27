@@ -573,6 +573,115 @@ describe Plucky::Query do
     end
   end
 
+  context "#hint" do
+    before  { @query = described_class.new(@collection) }
+    subject { @query }
+
+    it "works with a string index name" do
+      subject.hint("name_1").options[:hint].should == "name_1"
+    end
+
+    it "works with a hash index spec" do
+      subject.hint(:name => 1, :_id => -1).options[:hint].should == {:name => 1, :_id => -1}
+    end
+
+    it "works with one symbol" do
+      subject.hint(:name).options[:hint].should == {:name => 1}
+    end
+
+    it "works with multiple symbols" do
+      new_query = subject.hint(:name, :age)
+      new_query.options[:hint].should == {:name => 1, :age => 1}
+      new_query.options[:hint].keys.should == [:name, :age]
+    end
+
+    it "overwrites existing hint" do
+      subject.hint("name_1").hint(:age => -1).options[:hint].should == {:age => -1}
+    end
+
+    it "clears the hint with nil" do
+      hinted = subject.hint("name_1")
+      hinted.hint(nil).options[:hint].should be_nil
+      hinted.options[:hint].should == "name_1"
+      subject.hint(nil).options[:hint].should be_nil
+    end
+
+    it "leaves the hint unchanged with no arguments" do
+      hinted    = subject.hint("name_1")
+      new_query = hinted.hint
+      new_query.should_not equal(hinted)
+      new_query.options[:hint].should == "name_1"
+      subject.hint.options.keys.should_not include(:hint)
+    end
+
+    it "returns new instance of query" do
+      new_query = subject.hint("name_1")
+      new_query.should be_instance_of(described_class)
+      new_query.should_not equal(subject)
+      subject[:hint].should be_nil
+    end
+
+    it "preserves other options and criteria when chaining" do
+      new_query = subject.where(:age => 28).limit(5).hint(:name => 1).skip(2).sort(:age)
+      new_query.criteria.source.should == {:age => 28}
+      new_query.options.source.should == {
+        :limit => 5,
+        :hint  => {:name => 1},
+        :skip  => 2,
+        :sort  => {'age' => 1},
+      }
+    end
+
+    [true, false].each do |enabled|
+      it "copies the given hash when safe_duplication is #{enabled}", :safe_duplication => enabled do
+        spec      = {:name => 1}
+        new_query = subject.hint(spec)
+        new_query.options[:hint].should_not equal(spec)
+        spec[:age] = -1
+        new_query.options[:hint].should == {:name => 1}
+        new_query.options[:hint][:_id] = 1
+        spec.should == {:name => 1, :age => -1}
+      end
+    end
+
+    it "still works as an option" do
+      described_class.new(@collection, :hint => "name_1").options[:hint].should == "name_1"
+      subject[:hint] = {:name => 1}
+      subject.options[:hint].should == {:name => 1}
+    end
+
+    context "when executed" do
+      before { @collection.indexes.create_one({:name => 1}, :name => "name_1") }
+
+      # An index scan of name_1 returns documents ordered by name, which is not
+      # the order they were inserted in.
+      it "uses the index with a hash" do
+        subject.hint(:name => 1).all.should == [@chris, @john, @steve]
+      end
+
+      it "uses the index with a symbol" do
+        subject.hint(:name).to_a.should == [@chris, @john, @steve]
+      end
+
+      it "uses the index with an index name" do
+        subject.hint("name_1").all.should == [@chris, @john, @steve]
+        subject.hint("name_1").where(:age.gt => 26).all.should == [@john, @steve]
+      end
+
+      it "raises if the index does not exist" do
+        ["does_not_exist_1", {:does_not_exist => 1}].each do |hint|
+          query = subject.hint(hint)
+          lambda { query.all }.should raise_error(Mongo::Error::OperationFailure)
+          lambda { query.first }.should raise_error(Mongo::Error::OperationFailure)
+        end
+      end
+
+      it "does not send a cleared hint" do
+        subject.hint("does_not_exist_1").hint(nil).all.size.should == 3
+      end
+    end
+  end
+
   context "#sort" do
     before  { @query = described_class.new(@collection) }
     subject { @query }
