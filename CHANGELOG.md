@@ -19,7 +19,7 @@
 - Scott Taylor <3690+smtlaissezfaire@users.noreply.github.com> Add `Query#hint` to force the use of an index, by name (`hint("name_1")`), spec (`hint(:name => 1)`) or fields (`hint(:name, :age)`). Reworks PR-41 by sethjeffery
 - PR-67 Antsiscool, Scott Taylor <3690+smtlaissezfaire@users.noreply.github.com> Support all Enumerables of ids (Set, Enumerator, Range, etc.) in `find`. A Hash is still a single id
 - PR-40 miyucy <https://github.com/miyucy> Support Ranges as criteria, e.g. `where(:age => 18..30)` or `where(:created_at => from...to)`, including beginless and endless ranges. Reworked from the original pull request, which this replaces
-- Scott Taylor <3690+smtlaissezfaire@users.noreply.github.com> Add `Plucky.and_on_key_conflict`, which makes conditions on the same key AND instead of OR when chaining `where` or merging, like ActiveRecord: `where(:a => 1).where(:a => 2)` becomes `{:$and => [{:a => 1}, {:a => 2}]}` instead of `{:a => {:$in => [1, 2]}}`. It defaults to `false`, which keeps the existing behavior (#49)
+- Scott Taylor <3690+smtlaissezfaire@users.noreply.github.com> Add `Plucky.and_on_key_conflict`, which makes conditions on the same key AND instead of OR when chaining `where` or merging, like ActiveRecord: `where(:a => 1).where(:a => 2)` becomes `{:$and => [{:a => 1}, {:a => 2}]}` instead of `{:a => {:$in => [1, 2]}}`. It defaults to `true`; set `Plucky.and_on_key_conflict = false` to restore the previous behavior (#49)
 
 ### Bug Fixes:
 

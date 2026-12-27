@@ -936,7 +936,7 @@ describe Plucky::Query do
         criteria.source.should eq(:moo => 'cow', :foo => {:$in => ['bar']})
     end
 
-    it "normalizes merged criteria" do
+    it "normalizes merged criteria", :and_on_key_conflict => false do
       subject.
         where(:foo => 'bar').
         where(:foo => 'baz').
@@ -959,7 +959,7 @@ describe Plucky::Query do
     end
   end
 
-  context "#where with the same key, without and_on_key_conflict" do
+  context "#where with the same key, without and_on_key_conflict", :and_on_key_conflict => false do
     subject { described_class.new(@collection).sort(:age) }
 
     it "matches any of the values" do
@@ -1303,7 +1303,7 @@ describe Plucky::Query do
       new_query.options[:limit].should == 10
     end
 
-    it "merges criteria" do
+    it "merges criteria", :and_on_key_conflict => false do
       query1 = described_class.new(@collection, :foo => 'bar')
       query2 = described_class.new(@collection, :foo => 'baz', :fent => 'wick')
       new_query = query1.merge(query2)

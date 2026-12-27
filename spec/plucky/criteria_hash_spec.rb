@@ -163,7 +163,7 @@ describe Plucky::CriteriaHash do
       c1.merge(c2).source.should eq(:foo => 'bar', :baz => 'wick')
     end
 
-    it "turns matching keys with simple values into array" do
+    it "turns matching keys with simple values into array", :and_on_key_conflict => false do
       c1 = described_class.new(:foo => 'bar')
       c2 = described_class.new(:foo => 'baz')
       c1.merge(c2).source.should eq(:foo => {:$in => %w[bar baz]})
@@ -175,14 +175,14 @@ describe Plucky::CriteriaHash do
       c1.merge(c2).source.should eq(:foo => 'bar')
     end
 
-    it "correctly merges arrays and non-arrays" do
+    it "correctly merges arrays and non-arrays", :and_on_key_conflict => false do
       c1 = described_class.new(:foo => 'bar')
       c2 = described_class.new(:foo => %w[bar baz])
       c1.merge(c2).source.should eq(:foo => {:$in => %w[bar baz]})
       c2.merge(c1).source.should eq(:foo => {:$in => %w[bar baz]})
     end
 
-    it "correctly merges two bson object ids" do
+    it "correctly merges two bson object ids", :and_on_key_conflict => false do
       id1 = BSON::ObjectId.new
       id2 = BSON::ObjectId.new
       c1 = described_class.new(:foo => id1)
@@ -190,7 +190,7 @@ describe Plucky::CriteriaHash do
       c1.merge(c2).source.should eq(:foo => {:$in => [id1, id2]})
     end
 
-    it "correctly merges array and an object id" do
+    it "correctly merges array and an object id", :and_on_key_conflict => false do
       id1 = BSON::ObjectId.new
       id2 = BSON::ObjectId.new
       c1 = described_class.new(:foo => [id1])
@@ -199,19 +199,19 @@ describe Plucky::CriteriaHash do
       c2.merge(c1).source.should eq(:foo => {:$in => [id1, id2]})
     end
 
-    it "is able to merge two modifier hashes" do
+    it "is able to merge two modifier hashes", :and_on_key_conflict => false do
       c1 = described_class.new(:$in => [1, 2])
       c2 = described_class.new(:$in => [2, 3])
       c1.merge(c2).source.should eq(:$in => [1, 2, 3])
     end
 
-    it "is able to merge two modifier hashes with hash values" do
+    it "is able to merge two modifier hashes with hash values", :and_on_key_conflict => false do
       c1 = described_class.new(:arr => {:$elemMatch => {:foo => 'bar'}})
       c2 = described_class.new(:arr => {:$elemMatch => {:omg => 'ponies'}})
       c1.merge(c2).source.should eq(:arr => {:$elemMatch => {:foo => 'bar', :omg => 'ponies'}})
     end
 
-    it "merges matching keys with a single modifier" do
+    it "merges matching keys with a single modifier", :and_on_key_conflict => false do
       c1 = described_class.new(:foo => {:$in => [1, 2, 3]})
       c2 = described_class.new(:foo => {:$in => [1, 4, 5]})
       c1.merge(c2).source.should eq(:foo => {:$in => [1, 2, 3, 4, 5]})
@@ -242,7 +242,7 @@ describe Plucky::CriteriaHash do
       c1.merge(c2).source.should == { :foo => false }
     end
 
-    it "merges two hashes with the same key, but different values with $in" do
+    it "merges two hashes with the same key, but different values with $in", :and_on_key_conflict => false do
       c1 = described_class.new(:foo => false)
       c2 = described_class.new(:foo => true)
       c1.merge(c2).source.should == { :foo => { :'$in' => [false, true] } }
@@ -254,7 +254,7 @@ describe Plucky::CriteriaHash do
       c1.merge(c2).source.should == { :foo => 1, :bar => 2 }
     end
 
-    it "merges two sets" do
+    it "merges two sets", :and_on_key_conflict => false do
       c1 = described_class.new(:foo => Set.new([1, 2]))
       c2 = described_class.new(:foo => Set.new([2, 3]))
       c1.merge(c2).source.should == { :foo => { :'$in' => [1,2,3] } }
@@ -294,7 +294,7 @@ describe Plucky::CriteriaHash do
       end
     end
 
-    context "with conditions on the same field" do
+    context "with conditions on the same field", :and_on_key_conflict => false do
       def merge(*conditions)
         conditions.map { |c| described_class.new(:foo => c) }.inject(:merge).source
       end
@@ -409,7 +409,7 @@ describe Plucky::CriteriaHash do
       end
     end
 
-    it "does not modify either side" do
+    it "does not modify either side", :and_on_key_conflict => false do
       build = lambda do
         [
           described_class.new(:a => {:$nin => [1]}, :b => [1], :c => [], :$or => [{:x => 1}], :$and => [{:y => 1}]),
@@ -422,7 +422,7 @@ describe Plucky::CriteriaHash do
       [c1, c2].map(&:source).should == build.call.map(&:source)
     end
 
-    it "matches the documents matched by both sides" do
+    it "matches the documents matched by both sides", :and_on_key_conflict => false do
       collection = DB['criteria']
       collection.insert_many([
         nil, 0, 1, 2, 3, 4, 5, [], [1], [1, 2], [1, 5], [0, 5], [2, 3, 4],
@@ -632,7 +632,7 @@ describe Plucky::CriteriaHash do
       c1.source.should == {:$and => [{:_id => {:$nin => [id1]}}, {:_id => id2}]}
     end
 
-    it "updates mergee" do
+    it "updates mergee", :and_on_key_conflict => false do
       c1 = described_class.new(:foo => 'bar')
       c2 = described_class.new(:foo => 'baz')
       c1.merge!(c2).should equal(c1)

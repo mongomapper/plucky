@@ -44,7 +44,8 @@ module Plucky
 
     # Public: Should conditions on the same key always be ANDed when criteria are
     # merged (e.g. by chaining where), like ActiveRecord does?
-    # Defaults to false, which keeps the behavior of previous versions.
+    # Defaults to true. Set it to false to restore the behavior of previous
+    # versions.
     #
     # When false, plain values and $in on the same key are combined into a single
     # $in, which matches any of the values (OR).
@@ -67,18 +68,18 @@ module Plucky
     #
     # Examples
     #
-    #   Plucky.and_on_key_conflict        # => false
-    #   query.where(:a => 1).where(:a => 2).criteria_hash
-    #   # => {:a => {:$in => [1, 2]}}
-    #
-    #   Plucky.and_on_key_conflict = true
+    #   Plucky.and_on_key_conflict         # => true
     #   query.where(:a => 1).where(:a => 2).criteria_hash
     #   # => {:$and => [{:a => 1}, {:a => 2}]}
+    #
+    #   Plucky.and_on_key_conflict = false # restore the previous behavior
+    #   query.where(:a => 1).where(:a => 2).criteria_hash
+    #   # => {:a => {:$in => [1, 2]}}
     #
     attr_accessor :and_on_key_conflict
   end
   self.safe_duplication = false
-  self.and_on_key_conflict = false
+  self.and_on_key_conflict = true
 
   # Public: Converts value to object id if possible
   #
