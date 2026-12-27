@@ -12,26 +12,28 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
+        # Quote these: unquoted, YAML reads 4.0 as the number 4, which setup-ruby
+        # resolves to the latest 4.x.
         ruby-version:
-          - jruby-9.4
-          - 2.4
-          - 2.5
-          - 2.6
-          - 2.7
-          - 3.0
-          - 3.1
-          - 3.2
-          - 3.3
-          - 3.4
-          - 4.0
+          - 'jruby-9.4'
+          - '2.4'
+          - '2.5'
+          - '2.6'
+          - '2.7'
+          - '3.0'
+          - '3.1'
+          - '3.2'
+          - '3.3'
+          - '3.4'
+          - '4.0'
         mongo-image:
           - mongo:4.4
         include:
-          - { "ruby-version": 4.0, "mongo-image": "mongo:4.2" }
-          - { "ruby-version": 4.0, "mongo-image": "mongo:5.0" }
-          - { "ruby-version": 4.0, "mongo-image": "mongo:6.0" }
-          - { "ruby-version": 4.0, "mongo-image": "mongo:7.0" }
-          - { "ruby-version": 4.0, "mongo-image": "mongo:8.0" }
+          - { "ruby-version": "4.0", "mongo-image": "mongo:4.2" }
+          - { "ruby-version": "4.0", "mongo-image": "mongo:5.0" }
+          - { "ruby-version": "4.0", "mongo-image": "mongo:6.0" }
+          - { "ruby-version": "4.0", "mongo-image": "mongo:7.0" }
+          - { "ruby-version": "4.0", "mongo-image": "mongo:8.0" }
     services:
       mongo:
         image: ${{ matrix.mongo-image }}
