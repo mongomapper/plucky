@@ -16,6 +16,7 @@
 - PR-59 Masato Ikeda <masato.ikeda@gmail.com> Add MongoDB 8.0 to CI matrix
 - PR-64 Masato Ikeda <masato.ikeda@gmail.com> Add Ruby 4.0 to CI matrix
 - Scott Taylor <3690+smtlaissezfaire@users.noreply.github.com> Add `Plucky.safe_duplication`, which enables the bug fixes below. It defaults to `false`, which keeps the existing behavior
+- PR-67 Antsiscool, Scott Taylor <3690+smtlaissezfaire@users.noreply.github.com> Support all Enumerables of ids (Set, Enumerator, Range, etc.) in `find`. A Hash is still a single id
 
 ### Bug Fixes:
 

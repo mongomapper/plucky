@@ -134,6 +134,80 @@ describe Plucky::Query do
       @query.find(['chris', 'john']).should == [@chris, @john]
     end
 
+    it "works with set of ids" do
+      @query.find(Set.new(['chris', 'john'])).should == [@chris, @john]
+    end
+
+    it "works with set of one id" do
+      @query.find(Set.new(['chris'])).should == [@chris]
+    end
+
+    it "works with enumerator of ids" do
+      @query.find(['chris', 'john'].each).should == [@chris, @john]
+    end
+
+    it "works with enumerator of one id" do
+      @query.find(['chris'].each).should == [@chris]
+    end
+
+    it "works with range of ids" do
+      docs = (1..3).map { |n| Hash['_id', n] }
+      docs.each { |doc| @collection.insert_one(doc) }
+      @query.find(1..2).should == docs.first(2)
+    end
+
+    it "works with empty enumerables" do
+      @query.find([]).should == []
+      @query.find(Set.new).should == []
+    end
+
+    it "works with nested enumerables" do
+      @query.find([['chris', 'john']]).should == [@chris, @john]
+      @query.find([Set.new(['chris']), 'john']).should == [@chris, @john]
+      @query.find([[Set.new(['chris'])], ['john'].each]).should == [@chris, @john]
+      @query.find(Set.new(['chris']), 'john').should == [@chris, @john]
+    end
+
+    context "with Hash ids" do
+      before do
+        @composite = Hash['_id', {'a' => 1, 'b' => 2}, 'name', 'Composite']
+        @other     = Hash['_id', {'a' => 3, 'b' => 4}, 'name', 'Other']
+        @collection.insert_one(@composite)
+        @collection.insert_one(@other)
+      end
+
+      it "works with single id" do
+        @query.find({'a' => 1, 'b' => 2}).should == @composite
+        @query.find('a' => 1, 'b' => 2).should == @composite
+        @query.find(:a => 1, :b => 2).should == @composite
+      end
+
+      it "works with single BSON::Document id" do
+        @query.find(BSON::Document.new('a' => 1, 'b' => 2)).should == @composite
+      end
+
+      it "returns nil for single id not found" do
+        @query.find({'a' => 1, 'b' => 3}).should be_nil
+      end
+
+      it "works with multiple ids" do
+        @query.find({'a' => 1, 'b' => 2}, {'a' => 3, 'b' => 4}).should == [@composite, @other]
+      end
+
+      it "works with array of one id" do
+        @query.find([{'a' => 1, 'b' => 2}]).should == [@composite]
+      end
+
+      it "works with array of ids" do
+        @query.find([{'a' => 1, 'b' => 2}, {'a' => 3, 'b' => 4}]).should == [@composite, @other]
+      end
+
+      it "works with set of ids nested in an array" do
+        ids = [Set.new([{'a' => 1, 'b' => 2}]), 'chris']
+        @query.find(ids).should == [@chris, @composite]
+      end
+    end
+
     it "ignores those not found" do
       @query.find('john', 'frank').should == [@john]
     end
