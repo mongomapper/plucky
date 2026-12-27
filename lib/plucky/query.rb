@@ -149,6 +149,28 @@ module Plucky
         clone.tap { |query| query.options[:limit] = count }
       end
 
+      # Public: Force MongoDB to use a specific index.
+      #
+      # args - A String index name, a Hash index spec, or one or more field
+      #        names (each ascending). nil clears the hint, and no arguments
+      #        leaves it unchanged.
+      #
+      # Examples
+      #
+      #   query.hint("name_1")
+      #   query.hint(:name => 1, :age => -1)
+      #   query.hint(:name, :age) # same as :name => 1, :age => 1
+      #   query.hint(nil)
+      #
+      # Returns a new Query.
+      def hint(*args)
+        return clone if args.empty?
+
+        as_given = args.size == 1 && [NilClass, String, Hash].any? { |type| args.first.is_a?(type) }
+        value    = as_given ? Plucky.copy_value(args.first) : Hash[args.map { |field| [field, 1] }]
+        clone.tap { |query| query.options[:hint] = value }
+      end
+
       def reverse
         clone.tap do |query|
           sort = query[:sort]
