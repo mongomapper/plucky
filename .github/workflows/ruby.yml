@@ -29,7 +29,8 @@ jobs:
         mongo-image:
           - mongo:4.4
         include:
-          - { "ruby-version": "4.0", "mongo-image": "mongo:4.2" }
+          # mongo driver 2.26 dropped support for MongoDB 4.2.
+          - { "ruby-version": "4.0", "mongo-image": "mongo:4.2", "mongo-driver-version": "~> 2.25.0" }
           - { "ruby-version": "4.0", "mongo-image": "mongo:5.0" }
           - { "ruby-version": "4.0", "mongo-image": "mongo:6.0" }
           - { "ruby-version": "4.0", "mongo-image": "mongo:7.0" }
@@ -39,6 +40,9 @@ jobs:
         image: ${{ matrix.mongo-image }}
         ports:
           - 27017:27017
+    env:
+      # Empty (no pin, see Gemfile) unless the matrix entry sets it.
+      MONGO_DRIVER_VERSION: "${{ matrix.mongo-driver-version }}"
     steps:
     - name: Git checkout
       uses: actions/checkout@v2

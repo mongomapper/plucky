@@ -15,6 +15,10 @@ if RUBY_VERSION >= '4.0'
   gem 'logger'
 end
 
+# CI sets this to test against MongoDB versions the latest mongo driver no longer supports.
+mongo_driver_version = ENV['MONGO_DRIVER_VERSION'].to_s
+gem 'mongo', mongo_driver_version unless mongo_driver_version.empty?
+
 group(:test) do
   gem 'rspec'
   gem 'log_buddy'
