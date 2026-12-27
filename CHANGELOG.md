@@ -9,12 +9,21 @@
 
 ### Enhancements:
 
+### Bug Fixes:
+
+### Doc Fixes:
+
+## 0.9.0 (2026-12-27)
+
+### Enhancements:
+
 - PR-52 Masato Ikeda <masato.ikeda@gmail.com> Add MongoDB 6.0 and 7.0 to CI
 - PR-53 Masato Ikeda <masato.ikeda@gmail.com> Add Ruby 3.2 to CI matrix
 - PR-54 Masato Ikeda <masato.ikeda@gmail.com> Add Ruby 3.3 to CI matrix
 - PR-57 Masato Ikeda <masato.ikeda@gmail.com> Add Ruby 3.4 to CI matrix
 - PR-59 Masato Ikeda <masato.ikeda@gmail.com> Add MongoDB 8.0 to CI matrix
 - PR-64 Masato Ikeda <masato.ikeda@gmail.com> Add Ruby 4.0 to CI matrix
+- PR-69 Scott Taylor <3690+smtlaissezfaire@users.noreply.github.com> Add JRuby 10.0 and Ruby 4.1 to CI matrix
 - Scott Taylor <3690+smtlaissezfaire@users.noreply.github.com> Add `Plucky.safe_duplication`, which enables the bug fixes below. It defaults to `false`, which keeps the existing behavior
 - Scott Taylor <3690+smtlaissezfaire@users.noreply.github.com> Add `Query#hint` to force the use of an index, by name (`hint("name_1")`), spec (`hint(:name => 1)`) or fields (`hint(:name, :age)`). Reworks PR-41 by sethjeffery
 - PR-67 Antsiscool, Scott Taylor <3690+smtlaissezfaire@users.noreply.github.com> Support all Enumerables of ids (Set, Enumerator, Range, etc.) in `find`. A Hash is still a single id
@@ -23,6 +32,10 @@
 
 ### Bug Fixes:
 
+- Fix merging of criteria for the same field, e.g. `where(:bar.nin => [1]).where(:bar => 4)`. Conditions which can not be combined
+  without changing their meaning are now kept as separate `$and` clauses instead of being turned into `$in`, and merging no longer
+  modifies the criteria being merged. (mongomapper/mongomapper#727)
+
 These only apply when `Plucky.safe_duplication = true` (the default is `false`):
 
 - Scott Taylor <3690+smtlaissezfaire@users.noreply.github.com> Do not convert the caller's Time objects to UTC in place (frozen Times now work)
@@ -30,8 +43,3 @@ These only apply when `Plucky.safe_duplication = true` (the default is `false`):
 - Scott Taylor <3690+smtlaissezfaire@users.noreply.github.com> Do not share nested criteria, options and object ids between a query and its copies
 - Scott Taylor <3690+smtlaissezfaire@users.noreply.github.com> Do not modify the options hash given to `paginate`
 - Scott Taylor <3690+smtlaissezfaire@users.noreply.github.com> Support comma separated Strings in `fields`/`projection` and a single Array in `sort`/`order`
-
-
-- Fix merging of criteria for the same field, e.g. `where(:bar.nin => [1]).where(:bar => 4)`. Conditions which can not be combined
-  without changing their meaning are now kept as separate `$and` clauses instead of being turned into `$in`, and merging no longer
-  modifies the criteria being merged. (mongomapper/mongomapper#727)
