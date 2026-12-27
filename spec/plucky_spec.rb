@@ -74,6 +74,27 @@ describe Plucky do
     end
   end
 
+  describe ".and_on_key_conflict" do
+    it "defaults to false" do
+      Plucky.and_on_key_conflict.should be(false)
+    end
+
+    it "can be enabled", :and_on_key_conflict => true do
+      Plucky.and_on_key_conflict.should be(true)
+    end
+
+    it "is read each time it is needed" do
+      query = Plucky::Query.new(DB['users']).where(:n => 1)
+      begin
+        query.where(:n => 2).criteria_hash.should == {:n => {:$in => [1, 2]}}
+        Plucky.and_on_key_conflict = true
+        query.where(:n => 2).criteria_hash.should == {:$and => [{:n => 1}, {:n => 2}]}
+      ensure
+        Plucky.and_on_key_conflict = false
+      end
+    end
+  end
+
   describe "::Methods" do
     it "returns array of methods" do
       Plucky::Methods.should == [

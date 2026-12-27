@@ -445,6 +445,170 @@ describe Plucky::CriteriaHash do
     end
   end
 
+  context "#merge with conditions on the same field, with and_on_key_conflict", :and_on_key_conflict => true do
+    def merge(*conditions)
+      conditions.map { |c| described_class.new(:foo => c) }.inject(:merge).source
+    end
+
+    def both(*conditions)
+      {:$and => conditions.map { |c| {:foo => c} }}
+    end
+
+    id1, id2 = BSON::ObjectId.new, BSON::ObjectId.new
+
+    {
+      "values"                              => [1, 2],
+      "true and false"                      => [true, false],
+      "nil and a value"                     => [nil, 1],
+      "object ids"                          => [id1, id2],
+      "regexes"                             => [/a/, /b/],
+      "$in"                                 => [{:$in => [1, 2]}, {:$in => [2, 3]}],
+      "$in without common values"           => [{:$in => [1]}, {:$in => [2]}],
+      "an empty $in"                        => [{:$in => []}, {:$in => [1]}],
+      "$in and a value it includes"         => [{:$in => [1, 2]}, 1],
+      "$in and a value it does not include" => [{:$in => [1, 2]}, 3],
+      "$in and nil"                         => [{:$in => [1, 2]}, nil],
+      "$in and an object id"                => [{:$in => [id1]}, id2],
+      "$in with other operators"            => [{:$in => [1, 2], :$gt => 0}, {:$in => [2, 3]}],
+      "a value and $in with others"         => [{:$in => [1, 2], :$gt => 0}, 2],
+      "string and symbol operators"         => [{'$in' => [1]}, {:$in => [2]}],
+      "an empty array and a value"          => [[], 1],
+      "a range and a value"                 => [{:$gte => 1, :$lte => 3}, 2],
+      "$nin and a value"                    => [{:$nin => [1]}, 2],
+      "documents without common fields"     => [{:a => 1}, {:b => 2}],
+      "a document and a value"              => [{:a => 1}, 2],
+      "a document and $in"                  => [{:a => 1}, {:$in => [2]}],
+      "$elemMatch without common fields"    => [{:$elemMatch => {:a => 1}}, {:$elemMatch => {:b => 2}}],
+      "the same $regex, other $options"     => [{:$regex => 'a'}, {:$regex => 'a', :$options => 'i'}],
+    }.each do |description, (one, two)|
+      it "keeps both conditions for #{description}" do
+        merge(one, two).should == both(one, two)
+        merge(two, one).should == both(two, one)
+      end
+    end
+
+    it "keeps both conditions for arrays, sets and symbol operators" do
+      expected = both({:$in => [1, 2]}, {:$in => [2, 3]})
+      merge([1, 2], [2, 3]).should == expected
+      merge(Set[1, 2], Set[2, 3]).should == expected
+      c1 = described_class.new(:foo.in => [1, 2])
+      c2 = described_class.new(:foo.in => [2, 3])
+      c1.merge(c2).source.should == expected
+      c1.merge(described_class.new(:foo => 2)).source.should == both({:$in => [1, 2]}, 2)
+    end
+
+    it "keeps identical conditions as a single condition" do
+      [1, nil, false, [1, 2], [], {:$in => [1]}, {:a => 1}, {:$regex => 'a', :$options => 'i'}].each do |condition|
+        merge(condition, condition).should == described_class.new(:foo => condition).source
+      end
+    end
+
+    it "still combines operators when that means the same" do
+      merge({:$nin => [1, 2]}, {:$nin => [2, 3]}).should == {:foo => {:$nin => [1, 2, 3]}}
+      merge({:$all => [1, 2]}, {:$all => [2, 3]}).should == {:foo => {:$all => [1, 2, 3]}}
+      merge({:$gt => 1}, {:$lte => 5}).should == {:foo => {:$gt => 1, :$lte => 5}}
+      merge({:$in => [1, 2]}, {:$nin => [2]}).should == {:foo => {:$in => [1, 2], :$nin => [2]}}
+      merge({:$regex => 'a'}, {:$options => 'i'}).should == {:foo => {:$regex => 'a', :$options => 'i'}}
+    end
+
+    it "keeps every condition of repeated merges" do
+      # the third does not conflict with a top level condition, so it can stay
+      merge(1, 2, 3).should == {:foo => 3}.merge(both(1, 2))
+      merge(1, 2, 3, 4).should == both(1, 2, 3, 4)
+      merge([1, 2], [2, 3], 2, {:$gt => 1}).should == both({:$in => [1, 2]}, {:$in => [2, 3]}, 2, {:$gt => 1})
+    end
+
+    it "does not repeat conditions that were merged before" do
+      merge(1, 2, 1).should == both(1, 2)
+      c1     = described_class.new(:foo => 1)
+      merged = c1.merge(described_class.new(:foo => 2))
+      c1.merge(merged).should == merged
+      merged.merge(c1).should == merged
+      merged.merge(merged).should == merged
+    end
+
+    it "does not affect conditions on other fields" do
+      c1 = described_class.new(:foo => 1, :bar => 1)
+      c2 = described_class.new(:foo => 2, :baz => [2])
+      c1.merge(c2).source.should == {:bar => 1, :baz => {:$in => [2]}}.merge(both(1, 2))
+    end
+
+    it "appends to an existing $and" do
+      c1 = described_class.new(:$and => [{:a => 1}], :foo => 1)
+      c2 = described_class.new(:$and => [{:b => 1}], :foo => 2)
+      c1.merge(c2).source.should == {:$and => [{:a => 1}, {:b => 1}, {:foo => 1}, {:foo => 2}]}
+    end
+
+    it "keeps a single $or next to $and" do
+      c1 = described_class.new(:$or => [{:a => 1}, {:b => 2}], :foo => 1)
+      c2 = described_class.new(:foo => 2)
+      c1.merge(c2).source.should == {:$or => [{:a => 1}, {:b => 2}]}.merge(both(1, 2))
+    end
+
+    it "moves multiple $or to $and" do
+      c1 = described_class.new(:$or => [{:a => 1}], :foo => 1)
+      c2 = described_class.new(:$or => [{:a => 2}], :foo => 2)
+      c1.merge(c2).source.should == {:$and => [{:$or => [{:a => 1}]}, {:$or => [{:a => 2}]}, {:foo => 1}, {:foo => 2}]}
+    end
+
+    it "concatenates $nor" do
+      c1 = described_class.new(:$nor => [{:a => 1}])
+      c2 = described_class.new(:$nor => [{:a => 2}])
+      c1.merge(c2).source.should == {:$nor => [{:a => 1}, {:a => 2}]}
+    end
+
+    it "does not modify either side" do
+      build = lambda do
+        [
+          described_class.new(:a => 1, :b => [1], :c => {:$in => [1], :$gt => 0}, :$or => [{:x => 1}], :$and => [{:y => 1}]),
+          described_class.new(:a => 2, :b => [2], :c => 3, :$or => [{:x => 2}], :$and => [{:y => 2}]),
+        ]
+      end
+      c1, c2 = build.call
+      c1.merge(c2)
+      c2.merge(c1)
+      c1.dup.merge!(c2)
+      [c1, c2].map(&:source).should == build.call.map(&:source)
+    end
+
+    it "updates self with merge! and converts object ids" do
+      c1 = described_class.new({:_id => id1.to_s}, :object_ids => [:_id])
+      c1.merge!(described_class.new(:_id => [id1.to_s, id2.to_s])).should equal(c1)
+      c1.source.should == {:$and => [{:_id => id1}, {:_id => {:$in => [id1, id2]}}]}
+      c1.should_not be_simple
+    end
+
+    it "matches the documents matched by every side" do
+      collection = DB['criteria']
+      collection.insert_many([
+        nil, 0, 1, 2, 3, 4, 5, [], [1], [1, 2], [1, 5], [0, 5], [2, 3, 4], 'a', 'A', %w[a A],
+        {:a => 1}, {:b => 2}, {:a => 1, :b => 2}, [{:a => 1}, {:b => 2}], [{:a => 1, :b => 2}],
+      ].each_with_index.map { |foo, i| {:_id => i, :foo => foo} } + [{:_id => 100}])
+      ids = lambda { |criteria| collection.find(criteria.to_hash).map { |doc| doc['_id'] }.sort }
+
+      conditions = [
+        nil, 1, 2, 5, 'a', /a/i, [], [1, 2], [2, 3], [nil, 1], {:$in => []}, {:$in => [1, 5], :$gt => 1},
+        1..3, 2...5, {:$gt => 1}, {:$lt => 3}, {:$eq => 1}, {:$ne => 1}, {:$nin => [1]}, {:$nin => [2, 4]},
+        {:$all => [1]}, {:$all => [1, 5]}, {:$all => []}, {:$exists => true}, {:$not => {:$gt => 3}},
+        {:$regex => 'a'}, {:$regex => 'a', :$options => 'i'}, {:a => 1}, {:b => 2}, {:a => 1, :b => 2},
+        {:$elemMatch => {:$gt => 3}}, {:$elemMatch => {:a => 1}}, {:$elemMatch => {:b => 2}},
+      ].map { |condition| described_class.new(:foo => condition) }
+      matching = conditions.map { |criteria| [criteria, ids.call(criteria)] }
+
+      matching.product(matching) do |(c1, ids1), (c2, ids2)|
+        [c1, c2, ids.call(c1.merge(c2))].should == [c1, c2, ids1 & ids2]
+      end
+
+      # every combination of three is a lot of queries, so use some of each
+      some = matching.each_slice(3).map(&:first)
+      some.product(some, some) do |(c1, ids1), (c2, ids2), (c3, ids3)|
+        expected = [c1, c2, c3, ids1 & ids2 & ids3]
+        [c1, c2, c3, ids.call(c1.merge(c2).merge(c3))].should == expected
+        [c1, c2, c3, ids.call(c1.merge(c2.merge(c3)))].should == expected
+      end
+    end
+  end
+
   context "#merge!" do
     it "replaces conditions moved to $and" do
       c1 = described_class.new(:foo => {:$nin => [1]})

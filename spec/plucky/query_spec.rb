@@ -959,6 +959,97 @@ describe Plucky::Query do
     end
   end
 
+  context "#where with the same key, without and_on_key_conflict" do
+    subject { described_class.new(@collection).sort(:age) }
+
+    it "matches any of the values" do
+      query = subject.where(:age => 26).where(:age => 28)
+      query.criteria_hash.should == {:age => {:$in => [26, 28]}}
+      query.all.should == [@chris, @john]
+    end
+
+    it "matches any of the values of arrays, $in and values" do
+      subject.where(:age => [26, 28]).where(:age => [28, 29]).all.should == [@chris, @john, @steve]
+      subject.where(:age.in => [26]).where(:age.in => [28]).all.should == [@chris, @john]
+      subject.where(:age => [26, 28]).where(:age => 29).all.should == [@chris, @john, @steve]
+    end
+  end
+
+  context "#where with the same key", :and_on_key_conflict => true do
+    subject { described_class.new(@collection).sort(:age) }
+
+    it "matches nothing with different values" do
+      query = subject.where(:age => 26).where(:age => 28)
+      query.criteria_hash.should == {:$and => [{:age => 26}, {:age => 28}]}
+      query.all.should == []
+    end
+
+    it "matches the value when it is repeated" do
+      query = subject.where(:age => 26).where(:age => 26)
+      query.criteria_hash.should == {:age => 26}
+      query.all.should == [@chris]
+    end
+
+    it "matches the intersection of arrays" do
+      query = subject.where(:age => [26, 28]).where(:age => [28, 29])
+      query.criteria_hash.should == {:$and => [{:age => {:$in => [26, 28]}}, {:age => {:$in => [28, 29]}}]}
+      query.all.should == [@john]
+      query.where(:age => [26, 29]).all.should == []
+      query.count.should == 1
+    end
+
+    it "matches the intersection of $in and values" do
+      subject.where(:age.in => [26, 28]).where(:age.in => [28, 29]).all.should == [@john]
+      subject.where(:age.in => [26, 28]).where(:age => 28).all.should == [@john]
+      subject.where(:age => 28).where(:age.in => [26, 28]).all.should == [@john]
+      subject.where(:age => 29).where(:age => [26, 28]).all.should == []
+    end
+
+    it "matches the intersection of ranges and values" do
+      subject.where(:age => 26..28).where(:age => 28).all.should == [@john]
+      subject.where(:age => 26..28).where(:age => 29).all.should == []
+      subject.where(:age => 26..28).where(:age => [28, 29]).where(:age.gt => 20).all.should == [@john]
+    end
+
+    it "matches array fields that contain every value" do
+      both = {'_id' => 'both', 'tags' => %w[a b]}
+      @collection.insert_many([both, {'_id' => 'one', 'tags' => %w[a]}])
+      subject.where(:tags => 'a').where(:tags => 'b').all.should == [both]
+    end
+
+    it "works with $or" do
+      query = subject.where(:$or => [{:age => 26}, {:age => 28}]).where(:age => [28, 29]).where(:age => [26, 28])
+      query.all.should == [@john]
+      query.where(:$or => [{:name => 'Chris'}, {:name => 'Steve'}]).all.should == []
+    end
+
+    it "converts string object ids" do
+      ids = Array.new(3) { BSON::ObjectId.new }
+      @collection.insert_many(ids.map { |id| {'_id' => id} })
+      query = described_class.new(@collection).object_ids(:_id)
+      query = query.where(:_id => ids[0, 2].map(&:to_s)).where(:_id => ids[1, 2].map(&:to_s))
+      query.map { |doc| doc['_id'] }.should == [ids[1]]
+    end
+
+    it "does not modify the original query" do
+      query = subject.where(:age => [26, 28])
+      query.where(:age => 28)
+      query.criteria_hash.should == {:age => {:$in => [26, 28]}}
+    end
+
+    it "works with filter and merge" do
+      subject.filter(:age => [26, 28]).filter(:age => 28).all.should == [@john]
+      subject.where(:age => [26, 28]).merge(subject.where(:age => [28, 29])).all.should == [@john]
+    end
+
+    it "still replaces the condition when setting a key or giving criteria to a finder" do
+      query = subject.where(:age => 26)
+      query.all(:age => 28).should == [@john]
+      query[:age] = 29
+      query.all.should == [@steve]
+    end
+  end
+
   context "#where with ranges" do
     subject { described_class.new(@collection).sort(:age) }
 

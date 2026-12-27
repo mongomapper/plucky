@@ -41,8 +41,44 @@ module Plucky
     #   Plucky.safe_duplication = true
     #
     attr_accessor :safe_duplication
+
+    # Public: Should conditions on the same key always be ANDed when criteria are
+    # merged (e.g. by chaining where), like ActiveRecord does?
+    # Defaults to false, which keeps the behavior of previous versions.
+    #
+    # When false, plain values and $in on the same key are combined into a single
+    # $in, which matches any of the values (OR).
+    #
+    # When true:
+    #
+    # * Plain values and $in on the same key are kept as separate clauses of a
+    #   top level $and, so that all of them have to match.
+    # * The same goes for different documents and different $elemMatch, instead
+    #   of combining their fields into a single document or $elemMatch, and for
+    #   the same $regex with different $options.
+    #
+    # Conditions that mean the same when combined, such as $gt with $lt or two
+    # $nin, still are. Setting a key (query[:a] = 1) or giving criteria to a
+    # finder (query.all(:a => 1)) still replaces the condition on that key.
+    #
+    # The value is read each time criteria are merged, so it can be changed at any
+    # time, but does not affect criteria that are already merged. It is global,
+    # and is best set once, when the application boots.
+    #
+    # Examples
+    #
+    #   Plucky.and_on_key_conflict        # => false
+    #   query.where(:a => 1).where(:a => 2).criteria_hash
+    #   # => {:a => {:$in => [1, 2]}}
+    #
+    #   Plucky.and_on_key_conflict = true
+    #   query.where(:a => 1).where(:a => 2).criteria_hash
+    #   # => {:$and => [{:a => 1}, {:a => 2}]}
+    #
+    attr_accessor :and_on_key_conflict
   end
   self.safe_duplication = false
+  self.and_on_key_conflict = false
 
   # Public: Converts value to object id if possible
   #

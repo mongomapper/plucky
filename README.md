@@ -40,6 +40,26 @@ When enabled:
 * `paginate` no longer deletes `:page`, `:per_page` and `:total_entries` from the options Hash it is given.
 * `fields`/`projection` split a comma separated String, e.g. `fields("name, age")`, and `sort`/`order` accept a single Array, e.g. `sort([:name.desc, :age])`.
 
+### `Plucky.and_on_key_conflict`
+
+Defaults to `false`, which keeps the behavior of previous versions: plain values and `$in` on the same key are combined into a single `$in`, which matches any of the values. To require all conditions to match, like ActiveRecord does, set it once when your application boots:
+
+```ruby
+Plucky.and_on_key_conflict = true
+```
+
+| | `false` (default) | `true` |
+| --- | --- | --- |
+| `where(:a => 1).where(:a => 2)` | `{:a => {:$in => [1, 2]}}` | `{:$and => [{:a => 1}, {:a => 2}]}` |
+| `where(:a => [1, 2]).where(:a => [2, 3])` | `{:a => {:$in => [1, 2, 3]}}` | `{:$and => [{:a => {:$in => [1, 2]}}, {:a => {:$in => [2, 3]}}]}` |
+
+When enabled:
+
+* Plain values and `$in` on the same key are kept as separate clauses of a top level `$and`. If the field is an Array, different elements can match each of them.
+* Different documents and different `$elemMatch` on the same key are also kept separate, instead of combining their fields, as is the same `$regex` with different `$options`.
+* Conditions that mean the same when combined still are, e.g. `where(:a.gt => 1).where(:a.lt => 5)` or `where(:a.nin => [1]).where(:a.nin => [2])`, and identical conditions are not repeated.
+* This applies to `where`, `filter` and `merge`. Setting a key (`query[:a] = 1`) or giving criteria to a finder (`query.all(:a => 1)`, `query.find(id)`) still replaces the condition on that key.
+
 ## Notes
 
 - if you are using Ruby >= 3.4 and Rails <= 7.0, you'll need to add the bigdecimal gem to your Gemfile

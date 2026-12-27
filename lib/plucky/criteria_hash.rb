@@ -93,7 +93,7 @@ module Plucky
     # Conditions on the same key are combined in place when that is possible,
     # otherwise both are kept as separate clauses of a top level $and. For
     # historical reasons, plain values and $in on the same key are combined
-    # into a single $in.
+    # into a single $in, unless Plucky.and_on_key_conflict is enabled.
     def merge(other)
       self.class.new hash_merge(@source, other.source)
     end
@@ -176,6 +176,8 @@ module Plucky
 
       if operators?(oldval) && operators?(newval)
         combine_operators(oldval, newval)
+      elsif Plucky.and_on_key_conflict
+        nil
       elsif old_is_hash && new_is_hash
         combine_documents(oldval, newval)
       elsif old_is_hash
@@ -190,13 +192,15 @@ module Plucky
     # Private: Combines two values of the same operator.
     def combine_operator(operator, oldval, newval)
       case operator.to_sym
-      when :$in, :$nin, :$nor, :$and
+      when :$in
+        array(oldval) | array(newval) unless Plucky.and_on_key_conflict
+      when :$nin, :$nor, :$and
         array(oldval) | array(newval)
       when :$all
         # an empty $all matches nothing, so it can not be part of a union
         array(oldval) | array(newval) unless oldval == [] || newval == []
       when :$elemMatch
-        combine_documents(oldval, newval)
+        combine_documents(oldval, newval) unless Plucky.and_on_key_conflict
       end
     end
 
@@ -204,11 +208,18 @@ module Plucky
     def combine_operators(oldhash, newhash)
       oldhash = symbolize_keys(oldhash)
       newhash = symbolize_keys(newhash)
+      return if Plucky.and_on_key_conflict && regex_options_differ?(oldhash, newhash)
 
       oldhash.merge(newhash) do |operator, oldval, newval|
         next oldval if oldval == newval
         combine_operator(operator, oldval, newval) || (return nil)
       end
+    end
+
+    # Private: $options change the meaning of $regex, so the $options of one
+    # $regex can not be added to another, even if the $regex are the same.
+    def regex_options_differ?(oldhash, newhash)
+      [oldhash, newhash].all? { |hash| hash.key?(:$regex) } && oldhash[:$options] != newhash[:$options]
     end
 
     # Private: Combines a hash with a plain value, which only works for $in.
