@@ -26,7 +26,7 @@ These only apply when `Plucky.safe_duplication = true` (the default is `false`):
 - Scott Taylor <3690+smtlaissezfaire@users.noreply.github.com> Do not share nested criteria, options and object ids between a query and its copies
 - Scott Taylor <3690+smtlaissezfaire@users.noreply.github.com> Do not modify the options hash given to `paginate`
 - Scott Taylor <3690+smtlaissezfaire@users.noreply.github.com> Support comma separated Strings in `fields`/`projection` and a single Array in `sort`/`order`
-### Bug Fixes:
+
 
 - Fix merging of criteria for the same field, e.g. `where(:bar.nin => [1]).where(:bar => 4)`. Conditions which can not be combined
   without changing their meaning are now kept as separate `$and` clauses instead of being turned into `$in`, and merging no longer

@@ -89,7 +89,8 @@ describe Plucky::CriteriaHash do
       original = described_class.new(:n => {:$in => [1]}, :$or => [{:n => [1]}])
       [original.dup, original.clone].each do |copy|
         copy[:n][:$in].should equal(original[:n][:$in])
-        copy[:$or].first[:n].should equal(original[:$or].first[:n])
+        # $or clauses are rebuilt when copied, so they are not shared
+        copy[:$or].first[:n].should_not equal(original[:$or].first[:n])
       end
     end
 

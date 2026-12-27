@@ -424,7 +424,8 @@ describe Plucky::Query do
       original = described_class.new(@collection).where(:n.in => [1, 2], :$or => [{:n => [1]}])
       [original.dup, original.clone, original.limit(1)].each do |copy|
         copy.criteria[:n][:$in].should equal(original.criteria[:n][:$in])
-        copy.criteria[:$or].first[:n].should equal(original.criteria[:$or].first[:n])
+        # $or clauses are rebuilt when copied, so they are not shared
+        copy.criteria[:$or].first[:n].should_not equal(original.criteria[:$or].first[:n])
       end
       original.dup.criteria[:n][:$in] << 99
       original.criteria[:n].should == {:$in => [1, 2, 99]}
