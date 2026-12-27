@@ -41,7 +41,7 @@ describe Plucky::Normalizers::CriteriaHashValue do
     end
   end
 
-  context "with a non-utc time" do
+  context "with a non-utc time", :safe_duplication => true do
     let(:time) { Time.new(2020, 1, 1, 0, 0, 0, "+05:00") }
 
     it "does not change the original" do
@@ -71,8 +71,34 @@ describe Plucky::Normalizers::CriteriaHashValue do
     end
   end
 
+  context "with a non-utc time, without safe_duplication" do
+    let(:time) { Time.new(2020, 1, 1, 0, 0, 0, "+05:00") }
+
+    it "converts the original to utc" do
+      subject.call(:foo, :foo, time).should equal(time)
+      time.should be_utc
+    end
+
+    it "raises with frozen times" do
+      lambda { subject.call(:foo, :foo, time.freeze) }.should raise_error(FrozenError)
+    end
+
+    it "converts times in nested clauses" do
+      subject.call(:$or, :$or, [{:at => time}]).first[:at].should equal(time)
+      time.should be_utc
+    end
+  end
+
+  context "with an array, without safe_duplication" do
+    it "stores the original array" do
+      actual = [[1, 2]]
+      subject.call(:foo, :foo, actual)[:$in].should equal(actual)
+      subject.call(:foo, :$in, actual).should equal(actual)
+    end
+  end
+
   context "with an array" do
-    it "does not store the original array" do
+    it "does not store the original array", :safe_duplication => true do
       actual = [1, 2]
       in_result       = subject.call(:foo, :foo, actual)
       operator_result = subject.call(:foo, :$in, actual)
@@ -81,7 +107,7 @@ describe Plucky::Normalizers::CriteriaHashValue do
       operator_result.should eq([1, 2])
     end
 
-    it "does not store original arrays nested in the array" do
+    it "does not store original arrays nested in the array", :safe_duplication => true do
       actual = [[1, 2]]
       result = subject.call(:foo, :$in, actual)
       actual.first << 3

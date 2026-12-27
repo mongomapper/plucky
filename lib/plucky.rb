@@ -14,6 +14,36 @@ module Plucky
   # Array of finder DSL methods to delegate
   Methods = Plucky::Query::DSL.instance_methods.sort.map(&:to_sym)
 
+  class << self
+    # Public: Should Plucky avoid changing, or sharing, the objects it is given?
+    # Defaults to false, which keeps the behavior of previous versions.
+    #
+    # When true:
+    #
+    # * Times given as criteria are converted to UTC as a new Time, instead of
+    #   changing the caller's Time in place (which raises if it is frozen).
+    # * Arrays given as criteria are copied, instead of storing the caller's
+    #   Array.
+    # * dup and clone of queries, criteria and options (and so every chained
+    #   query method) also copy nested Arrays and Hashes and the object ids,
+    #   instead of sharing them with the original.
+    # * paginate leaves the options Hash it is given alone, instead of deleting
+    #   :page, :per_page and :total_entries from it.
+    # * fields/projection split a comma separated String ("name, age"), and
+    #   sort/order accept a single Array of sort pieces ([:name.desc, :age]).
+    #
+    # The value is read each time it is needed, so it can be changed at any time.
+    # It is global, and is best set once, when the application boots.
+    #
+    # Examples
+    #
+    #   Plucky.safe_duplication        # => false
+    #   Plucky.safe_duplication = true
+    #
+    attr_accessor :safe_duplication
+  end
+  self.safe_duplication = false
+
   # Public: Converts value to object id if possible
   #
   # value - The value to attempt converation of

@@ -50,6 +50,30 @@ describe Plucky do
     end
   end
 
+  describe ".safe_duplication" do
+    it "defaults to false" do
+      Plucky.safe_duplication.should be(false)
+    end
+
+    it "can be enabled", :safe_duplication => true do
+      Plucky.safe_duplication.should be(true)
+    end
+
+    it "is read each time it is needed" do
+      query = Plucky::Query.new(DB['users'])
+      array = [1]
+      begin
+        query[:n] = array # memoizes the normalizers
+        query[:n][:$in].should equal(array)
+        Plucky.safe_duplication = true
+        query[:n] = array
+        query[:n][:$in].should_not equal(array)
+      ensure
+        Plucky.safe_duplication = false
+      end
+    end
+  end
+
   describe "::Methods" do
     it "returns array of methods" do
       Plucky::Methods.should == [

@@ -52,7 +52,7 @@ module Plucky
       end
 
       def paginate(opts={})
-        opts      = opts.dup
+        opts      = opts.dup if Plucky.safe_duplication
         page      = opts.delete(:page)
         limit     = opts.delete(:per_page) || per_page
         total_entries = opts.delete(:total_entries)
@@ -124,6 +124,10 @@ module Plucky
       end
 
       def projection(*args)
+        unless Plucky.safe_duplication
+          return clone.tap { |query| query.options[:projection] = *args }
+        end
+
         # The normalizer only splits a comma separated String outside of an Array
         list  = args.size == 1 && args.first.is_a?(String) && args.first.include?(',')
         value = list ? args.first : args
@@ -158,6 +162,10 @@ module Plucky
       end
 
       def sort(*args)
+        unless Plucky.safe_duplication
+          return clone.tap { |query| query.options[:sort] = *args }
+        end
+
         list  = args.size == 1 && args.first.is_a?(Array) && !sort_pairs?(args.first)
         value = list ? args.first : args
         clone.tap { |query| query.options[:sort] = value }
