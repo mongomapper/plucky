@@ -91,9 +91,9 @@ module Plucky
     # self nor other is modified.
     #
     # Conditions on the same key are combined in place when that is possible,
-    # otherwise both are kept as separate clauses of a top level $and. For
-    # historical reasons, plain values and $in on the same key are combined
-    # into a single $in, unless Plucky.and_on_key_conflict is enabled.
+    # otherwise both are kept as separate clauses of a top level $and. If
+    # Plucky.and_on_key_conflict is false, plain values and $in on the same key
+    # are combined into a single $in instead, which matches any of the values.
     def merge(other)
       self.class.new hash_merge(@source, other.source)
     end

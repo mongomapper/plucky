@@ -42,18 +42,18 @@ When enabled:
 
 ### `Plucky.and_on_key_conflict`
 
-Defaults to `false`, which keeps the behavior of previous versions: plain values and `$in` on the same key are combined into a single `$in`, which matches any of the values. To require all conditions to match, like ActiveRecord does, set it once when your application boots:
+Defaults to `true`: all conditions on the same key have to match, like in ActiveRecord. In previous versions, plain values and `$in` on the same key were combined into a single `$in`, which matches any of the values. To restore that behavior, set it to `false` once when your application boots:
 
 ```ruby
-Plucky.and_on_key_conflict = true
+Plucky.and_on_key_conflict = false
 ```
 
-| | `false` (default) | `true` |
+| | `true` (default) | `false` |
 | --- | --- | --- |
-| `where(:a => 1).where(:a => 2)` | `{:a => {:$in => [1, 2]}}` | `{:$and => [{:a => 1}, {:a => 2}]}` |
-| `where(:a => [1, 2]).where(:a => [2, 3])` | `{:a => {:$in => [1, 2, 3]}}` | `{:$and => [{:a => {:$in => [1, 2]}}, {:a => {:$in => [2, 3]}}]}` |
+| `where(:a => 1).where(:a => 2)` | `{:$and => [{:a => 1}, {:a => 2}]}` | `{:a => {:$in => [1, 2]}}` |
+| `where(:a => [1, 2]).where(:a => [2, 3])` | `{:$and => [{:a => {:$in => [1, 2]}}, {:a => {:$in => [2, 3]}}]}` | `{:a => {:$in => [1, 2, 3]}}` |
 
-When enabled:
+When enabled (the default):
 
 * Plain values and `$in` on the same key are kept as separate clauses of a top level `$and`. If the field is an Array, different elements can match each of them.
 * Different documents and different `$elemMatch` on the same key are also kept separate, instead of combining their fields, as is the same `$regex` with different `$options`.
