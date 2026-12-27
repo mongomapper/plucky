@@ -79,7 +79,7 @@ describe Plucky do
       Plucky::Methods.should == [
         :where, :filter,
         :sort, :order, :reverse,
-        :paginate, :per_page, :limit, :skip, :offset,
+        :paginate, :per_page, :limit, :skip, :offset, :hint,
         :fields, :projection, :ignore, :only,
         :each, :find_each, :find_one, :find,
         :count, :size, :distinct,
