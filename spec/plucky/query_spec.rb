@@ -458,6 +458,13 @@ describe Plucky::Query do
       subject.projection("name, n").options[:projection].should == {"name" => 1, "n" => 1}
     end
 
+    it "keeps empty and nil arguments as they are" do
+      subject.fields([]).options[:projection].should  == {}
+      subject.fields({}).options[:projection].should  == {}
+      subject.fields(nil).options[:projection].should == {nil => 1}
+      subject.fields('').options[:projection].should  == {'' => 1}
+    end
+
     it "works with symbols, arrays, hashes and no arguments" do
       subject.fields(:name).options[:projection].should       == {:name => 1}
       subject.fields(:name, :n).options[:projection].should   == {:name => 1, :n => 1}
@@ -567,19 +574,47 @@ describe Plucky::Query do
       subject.sort(:foo.desc).options[:sort].should == {"foo" => -1}
     end
 
-    it "works with array of symbol operators" do
-      subject.sort([:n.desc, :name.asc]).options[:sort].should == {"n" => -1, "name" => 1}
-      subject.order([:n.desc]).options[:sort].should == {"n" => -1}
+    [:sort, :order].each do |method|
+      context "with a single array given to #{method}" do
+        define_singleton_method(:it_sorts) do |description, input, expected|
+          it "works with #{description}" do
+            subject.public_send(method, input).options[:sort].should == expected
+          end
+        end
+
+        meta = {:$meta => 'textScore'}
+
+        # a single field and direction
+        it_sorts "a pair with a number",            [:n, -1],            {:n => -1}
+        it_sorts "a pair with a symbol direction",  [:n, :desc],         {:n => :desc}
+        it_sorts "a pair with a string direction",  [:n, 'desc'],        {:n => 'desc'}
+        it_sorts "a pair with a $meta direction",   [:score, meta],      {:score => meta}
+        it_sorts "a pair of symbols",               [:n, :name],         {:n => :name}
+        it_sorts "a flat list of pairs",            [:n, -1, :name, 1],  {:n => -1, :name => 1}
+        it_sorts "a nested list of pairs",          [[[:n, -1], [:name, 1]]], {:n => -1, :name => 1}
+
+        # a list of sort pieces
+        it_sorts "one symbol operator",             [:n.desc],              {'n' => -1}
+        it_sorts "multiple symbol operators",       [:n.desc, :name.asc],   {'n' => -1, 'name' => 1}
+        it_sorts "a symbol operator and a symbol",  [:n.desc, :name],       {'n' => -1, 'name' => 1}
+        it_sorts "a symbol and a symbol operator",  [:n, :name.desc],       {'n' => 1, 'name' => -1}
+        it_sorts "one symbol",                      [:n],                   {'n' => 1}
+        it_sorts "one string",                      ['n desc'],             {'n' => -1}
+        it_sorts "one array pair",                  [[:n, -1]],             {:n => -1}
+        it_sorts "multiple array pairs",            [[:n, -1], [:name, 1]], {:n => -1, :name => 1}
+        it_sorts "one array pair with $meta",       [[:score, meta]],       {:score => meta}
+        it_sorts "one hash",                        [{:n => -1}],           {:n => -1}
+        it_sorts "multiple hashes",                 [{:n => -1}, {:name => 1}], {:n => -1, :name => 1}
+        it_sorts "nothing",                         [],                     {}
+      end
     end
 
-    it "works with array of pairs" do
-      subject.sort([[:n, -1], [:name, 1]]).options[:sort].should == {:n => -1, :name => 1}
-      subject.sort([[:n, -1]]).options[:sort].should == {:n => -1}
-    end
-
-    it "works with pairs" do
-      subject.sort([:n, -1]).options[:sort].should == {:n => -1}
+    it "works with multiple pairs" do
       subject.sort([:n, -1], [:name, 1]).options[:sort].should == {:n => -1, :name => 1}
+    end
+
+    it "works with a symbol and a symbol direction as separate fields" do
+      subject.sort(:n, :desc).options[:sort].should == {'n' => 1, 'desc' => 1}
     end
 
     it "works with hash" do

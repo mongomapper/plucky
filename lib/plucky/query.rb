@@ -124,7 +124,9 @@ module Plucky
       end
 
       def projection(*args)
-        value = args.size == 1 ? args.first : args
+        # The normalizer only splits a comma separated String outside of an Array
+        list  = args.size == 1 && args.first.is_a?(String) && args.first.include?(',')
+        value = list ? args.first : args
         clone.tap { |query| query.options[:projection] = value }
       end
 
@@ -156,9 +158,7 @@ module Plucky
       end
 
       def sort(*args)
-        # Unwrap a lone list of sort pieces, but not a lone [field, direction]
-        # pair, which is a single piece.
-        list  = args.size == 1 && args.first.is_a?(Array) && !args.first[1].is_a?(Numeric)
+        list  = args.size == 1 && args.first.is_a?(Array) && !sort_pairs?(args.first)
         value = list ? args.first : args
         clone.tap { |query| query.options[:sort] = value }
       end
@@ -294,6 +294,23 @@ module Plucky
     # Private
     def options_key?(key)
       OptionKeys.include?(key)
+    end
+
+    # Private: Is the Array a flat list of fields and directions that makes up a
+    # single sort piece (e.g. [:n, -1] or [:score, {:$meta => 'textScore'}]), as
+    # opposed to a list of sort pieces (e.g. [:n.desc] or [[:n, -1], [:name, 1]])?
+    #
+    # [:n, :name] could be either, and is a field and its direction.
+    def sort_pairs?(array)
+      Hash[*array].none? do |field, direction|
+        case field
+          when nil, SymbolOperator, Array, Hash then true
+          else direction.is_a?(SymbolOperator) || direction.is_a?(Array)
+        end
+      end
+    rescue ArgumentError
+      # not something that can be converted to a Hash, e.g. [:n] or [[:n, -1]]
+      false
     end
 
     # Private
