@@ -186,6 +186,89 @@ describe Plucky::Normalizers::CriteriaHashValue do
     end
   end
 
+  context "with a range" do
+    it "converts inclusive ranges to $gte and $lte" do
+      subject.call(:foo, :foo, 1..3).should eq({:$gte => 1, :$lte => 3})
+    end
+
+    it "converts exclusive ranges to $gte and $lt" do
+      subject.call(:foo, :foo, 1...3).should eq({:$gte => 1, :$lt => 3})
+    end
+
+    it "works with endpoints that can not be iterated" do
+      subject.call(:foo, :foo, 1.5..3.5).should eq({:$gte => 1.5, :$lte => 3.5})
+    end
+
+    # The literals for these ranges are syntax errors on older rubies
+    if RUBY_VERSION >= '2.6'
+      it "only converts the beginning of endless ranges" do
+        subject.call(:foo, :foo, Range.new(1, nil)).should eq({:$gte => 1})
+        subject.call(:foo, :foo, Range.new(1, nil, true)).should eq({:$gte => 1})
+      end
+    end
+
+    if RUBY_VERSION >= '2.7'
+      it "only converts the end of beginless ranges" do
+        subject.call(:foo, :foo, Range.new(nil, 3)).should eq({:$lte => 3})
+        subject.call(:foo, :foo, Range.new(nil, 3, true)).should eq({:$lt => 3})
+      end
+    end
+
+    # nil..nil has always been a valid range
+    it "converts unbounded ranges to a condition that matches everything" do
+      subject.call(:foo, :foo, Range.new(nil, nil)).should eq({:$nin => []})
+      subject.call(:foo, :foo, Range.new(nil, nil, true)).should eq({:$nin => []})
+    end
+
+    [false, true].each do |enabled|
+      it "converts times to utc without changing them when safe_duplication is #{enabled}", :safe_duplication => enabled do
+        from  = Time.new(2020, 1, 1, 0, 0, 0, "+05:00")
+        to    = Time.new(2020, 1, 2, 0, 0, 0, "+05:00").freeze
+        range = from..to
+
+        result = subject.call(:foo, :foo, range)
+        result.should eq({:$gte => from, :$lte => to})
+        result.values.each { |time| time.should be_utc }
+
+        range.should eq(from..to)
+        from.utc_offset.should == 18000
+        to.utc_offset.should == 18000
+      end
+    end
+
+    context "with string object ids" do
+      let(:ids)   { [BSON::ObjectId.new, BSON::ObjectId.new].sort }
+      let(:range) { ids.first.to_s..ids.last.to_s }
+
+      it "converts them for object id keys" do
+        criteria_hash.object_ids = [:_id]
+        subject.call(:_id, :_id, range).should eq({:$gte => ids.first, :$lte => ids.last})
+      end
+
+      it "leaves them alone for other keys" do
+        subject.call(:_id, :_id, range).should eq({:$gte => ids.first.to_s, :$lte => ids.last.to_s})
+      end
+    end
+
+    it "converts ranges in nested clauses" do
+      subject.call(:$or, :$or, [{:foo => 1..3}]).should eq([{:foo => {:$gte => 1, :$lte => 3}}])
+      subject.call(:foo, :foo, {:$elemMatch => {:bar => 1..3}}).
+        should eq({:$elemMatch => {:bar => {:$gte => 1, :$lte => 3}}})
+    end
+
+    [:$not, '$not', :$elemMatch, '$elemMatch'].each do |operator|
+      it "converts ranges given to #{operator.inspect}" do
+        subject.call(:foo, :foo, {operator => 1..3}).should eq({operator => {:$gte => 1, :$lte => 3}})
+      end
+    end
+
+    [:$in, :$nin, :$ne, :$gte, '$in'].each do |operator|
+      it "leaves ranges given to #{operator.inspect} alone" do
+        subject.call(:foo, :foo, {operator => 1..3}).should eq({operator => 1..3})
+      end
+    end
+  end
+
   context "with string object ids for string keys" do
     let(:object_id) { BSON::ObjectId.new }
 

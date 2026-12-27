@@ -18,6 +18,7 @@
 - Scott Taylor <3690+smtlaissezfaire@users.noreply.github.com> Add `Plucky.safe_duplication`, which enables the bug fixes below. It defaults to `false`, which keeps the existing behavior
 - Scott Taylor <3690+smtlaissezfaire@users.noreply.github.com> Add `Query#hint` to force the use of an index, by name (`hint("name_1")`), spec (`hint(:name => 1)`) or fields (`hint(:name, :age)`). Reworks PR-41 by sethjeffery
 - PR-67 Antsiscool, Scott Taylor <3690+smtlaissezfaire@users.noreply.github.com> Support all Enumerables of ids (Set, Enumerator, Range, etc.) in `find`. A Hash is still a single id
+- PR-40 miyucy <https://github.com/miyucy> Support Ranges as criteria, e.g. `where(:age => 18..30)` or `where(:created_at => from...to)`, including beginless and endless ranges. Reworked from the original pull request, which this replaces
 
 ### Bug Fixes:
 

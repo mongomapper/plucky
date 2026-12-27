@@ -197,7 +197,11 @@ module Plucky
       end
 
       def where(hash={})
-        clone.tap { |query| query.criteria.merge!(CriteriaHash.new(hash)) }
+        clone.tap do |query|
+          # the object ids are needed to convert the endpoints of Ranges
+          criteria = CriteriaHash.new(hash, :object_ids => query.criteria.object_ids)
+          query.criteria.merge!(criteria)
+        end
       end
 
       def empty?
