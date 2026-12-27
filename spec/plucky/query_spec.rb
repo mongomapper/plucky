@@ -759,6 +759,15 @@ describe Plucky::Query do
         criteria.source.should eq(:foo => {:$in => %w[bar baz]})
     end
 
+    it "keeps conditions on the same field that can not be combined" do
+      query = subject.where(:age => {:$nin => [26]})
+      new_query = query.where(:age => 29)
+      new_query.criteria_hash.should == {:$and => [{:age => {:$nin => [26]}}, {:age => 29}]}
+      new_query.all.should == [@steve]
+      new_query.where(:age => {:$nin => [29]}).all.should == []
+      query.criteria_hash.should == {:age => {:$nin => [26]}}
+    end
+
     it "returns new instance of query" do
       new_query = subject.where(:name => 'John')
       new_query.should_not equal(subject)
@@ -925,6 +934,14 @@ describe Plucky::Query do
       new_query = query1.merge(query2)
       new_query.criteria[:fent].should == 'wick'
       new_query.criteria[:foo].should == {:$in => %w[bar baz]}
+    end
+
+    it "keeps conditions on the same field that can not be combined" do
+      query1 = described_class.new(@collection, :foo => {:$nin => [1]})
+      query2 = described_class.new(@collection, :foo => 4)
+      query1.merge(query2).criteria_hash.should == {:$and => [{:foo => {:$nin => [1]}}, {:foo => 4}]}
+      query1.criteria_hash.should == {:foo => {:$nin => [1]}}
+      query2.criteria_hash.should == {:foo => 4}
     end
 
     it "does not affect either of the merged queries" do

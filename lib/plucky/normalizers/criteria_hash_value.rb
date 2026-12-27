@@ -43,8 +43,7 @@ module Plucky
             end
             value
           when Hash
-            value.each { |k, v| value[k] = call(key, k, v) }
-            value
+            value.each_with_object(value.dup) { |(k, v), hash| hash[k] = call(key, k, v) }
           when Regexp
             Regexp.new(value)
           else

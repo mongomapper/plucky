@@ -87,16 +87,23 @@ module Plucky
       @source
     end
 
-    # Public
+    # Public: Combines two sets of criteria so that both have to match. Neither
+    # self nor other is modified.
+    #
+    # Conditions on the same key are combined in place when that is possible,
+    # otherwise both are kept as separate clauses of a top level $and. For
+    # historical reasons, plain values and $in on the same key are combined
+    # into a single $in.
     def merge(other)
       self.class.new hash_merge(@source, other.source)
     end
 
-    # Public
+    # Public: Same as merge, but updates self.
     def merge!(other)
-      merge(other).to_hash.each do |key, value|
-        self[key] = value
-      end
+      merged = merge(other).to_hash
+      # start from scratch, as merging can move conditions into $and
+      @source = {}
+      merged.each { |key, value| self[key] = value }
       self
     end
 
@@ -130,53 +137,102 @@ module Plucky
 
     # Private
     def hash_merge(oldhash, newhash)
-      merge_compound_or_clauses!(oldhash, newhash)
-      oldhash.merge(newhash) do |key, oldval, newval|
-        old_is_hash = oldval.instance_of? Hash
-        new_is_hash = newval.instance_of? Hash
-
-        if oldval == newval
-          oldval
-        elsif old_is_hash && new_is_hash
-          hash_merge(oldval, newval)
-        elsif old_is_hash
-          modifier_merge(oldval, newval)
-        elsif new_is_hash
-          modifier_merge(newval, oldval)
-        else
-          merge_values_into_array(oldval, newval)
+      conflicts = []
+      merged = oldhash.merge(newhash) do |key, oldval, newval|
+        next oldval if oldval == newval
+        combine(key, oldval, newval) || begin
+          conflicts << {key => oldval} << {key => newval}
+          nil
         end
+      end
+
+      conflicts.each { |clause| merged.delete(clause.keys.first) }
+      add_and_clauses(merged, conflicts)
+    end
+
+    # Private: Adds clauses to the $and of hash, along with $or if there already
+    # is an $or in there, and drops conditions which $and makes redundant.
+    def add_and_clauses(hash, clauses)
+      clauses = (hash[:$and] || []) | clauses
+      return hash if clauses.empty?
+
+      if hash.key?(:$or) && clauses.any? { |clause| clause.key?(:$or) }
+        clauses |= [{:$or => hash[:$or]}]
+      end
+
+      hash.reject { |key, value|
+        key == :$and || clauses.include?({key => value})
+      }.merge(:$and => clauses)
+    end
+
+    # Private: Combines two different values for the same key.
+    #
+    # Returns the combined value, or nil if they have to be kept separate.
+    def combine(key, oldval, newval)
+      return combine_operator(key, oldval, newval) if Plucky.modifier?(key)
+
+      old_is_hash = oldval.is_a?(Hash)
+      new_is_hash = newval.is_a?(Hash)
+
+      if operators?(oldval) && operators?(newval)
+        combine_operators(oldval, newval)
+      elsif old_is_hash && new_is_hash
+        combine_documents(oldval, newval)
+      elsif old_is_hash
+        combine_with_in(oldval, newval)
+      elsif new_is_hash
+        combine_with_in(newval, oldval)
+      else
+        array(oldval) | array(newval)
       end
     end
 
-    def merge_compound_or_clauses!(oldhash, newhash)
-      old_or = oldhash[:$or]
-      new_or = newhash[:$or]
-      if old_or && new_or
-        oldhash[:$and] ||= []
-        oldhash[:$and] << {:$or => oldhash.delete(:$or)}
-        oldhash[:$and] << {:$or => newhash.delete(:$or)}
-      elsif new_or && oldhash[:$and]
-        if oldhash[:$and].any? {|v| v.key? :$or }
-          oldhash[:$and] << {:$or => newhash.delete(:$or)}
-        end
-      elsif old_or && newhash[:$and]
-        if newhash[:$and].any? {|v| v.key? :$or }
-          newhash[:$and] << {:$or => oldhash.delete(:$or)}
-        end
+    # Private: Combines two values of the same operator.
+    def combine_operator(operator, oldval, newval)
+      case operator.to_sym
+      when :$in, :$nin, :$nor, :$and
+        array(oldval) | array(newval)
+      when :$all
+        # an empty $all matches nothing, so it can not be part of a union
+        array(oldval) | array(newval) unless oldval == [] || newval == []
+      when :$elemMatch
+        combine_documents(oldval, newval)
       end
+    end
+
+    # Private: Combines two hashes of operators for the same field.
+    def combine_operators(oldhash, newhash)
+      oldhash = symbolize_keys(oldhash)
+      newhash = symbolize_keys(newhash)
+
+      oldhash.merge(newhash) do |operator, oldval, newval|
+        next oldval if oldval == newval
+        combine_operator(operator, oldval, newval) || (return nil)
+      end
+    end
+
+    # Private: Combines a hash with a plain value, which only works for $in.
+    def combine_with_in(hash, value)
+      return unless operators?(hash)
+      hash = symbolize_keys(hash)
+      hash.merge(:$in => array(hash[:$in]) | array(value)) if hash.key?(:$in)
+    end
+
+    # Private: Combines two hashes which have no fields in common.
+    def combine_documents(oldhash, newhash)
+      return if operators?(oldhash) || operators?(newhash)
+      return if (oldhash.keys.map(&:to_s) & newhash.keys.map(&:to_s)).any?
+      oldhash.merge(newhash)
     end
 
     # Private
-    def modifier_merge(hash, value)
-      if modifier_key = hash.keys.detect { |k| Plucky.modifier?(k) }
-        hash[modifier_key].concat( array(value) ).uniq
-      end
+    def operators?(value)
+      value.is_a?(Hash) && value.keys.any? { |key| Plucky.modifier?(key) }
     end
 
     # Private
-    def merge_values_into_array(value, other_value)
-      array(value).concat(array(other_value)).uniq
+    def symbolize_keys(hash)
+      hash.each_with_object({}) { |(key, value), result| result[key.to_sym] = value }
     end
 
     # Private: Array(BSON::ObjectId) returns the byte array or what not instead
