@@ -41,7 +41,53 @@ describe Plucky::Normalizers::CriteriaHashValue do
     end
   end
 
+  context "with a non-utc time" do
+    let(:time) { Time.new(2020, 1, 1, 0, 0, 0, "+05:00") }
+
+    it "does not change the original" do
+      result = subject.call(:foo, :foo, time)
+      result.should be_utc
+      result.should eq(time)
+      result.should_not equal(time)
+      time.utc_offset.should == 18000
+    end
+
+    it "works with frozen times" do
+      result = subject.call(:foo, :foo, time.freeze)
+      result.should be_utc
+      result.should eq(time)
+    end
+
+    it "does not change times in nested clauses" do
+      result = subject.call(:$or, :$or, [{:at => time}])
+      result.first[:at].should be_utc
+      result.should eq([{:at => time}])
+      time.utc_offset.should == 18000
+    end
+
+    it "does not change times in arrays" do
+      subject.call(:foo, :foo, [time]).should eq({:$in => [time]})
+      time.utc_offset.should == 18000
+    end
+  end
+
   context "with an array" do
+    it "does not store the original array" do
+      actual = [1, 2]
+      in_result       = subject.call(:foo, :foo, actual)
+      operator_result = subject.call(:foo, :$in, actual)
+      actual << 3
+      in_result.should eq({:$in => [1, 2]})
+      operator_result.should eq([1, 2])
+    end
+
+    it "does not store original arrays nested in the array" do
+      actual = [[1, 2]]
+      result = subject.call(:foo, :$in, actual)
+      actual.first << 3
+      result.should eq([[1, 2]])
+    end
+
     it "defaults to $in" do
       actual = [1,2,3]
       expected = {:$in => [1,2,3]}

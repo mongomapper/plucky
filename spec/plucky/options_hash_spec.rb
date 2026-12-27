@@ -15,6 +15,13 @@ describe Plucky::OptionsHash do
       @cloned[:projection].should_not equal(@original[:projection])
       @cloned[:sort].should_not equal(@original[:sort])
     end
+
+    it "duplicates nested arrays and hashes" do
+      original = described_class.new(:projection => {:tags => {:$slice => [0, 1]}})
+      cloned   = original.clone
+      cloned[:projection][:tags][:$slice] << 2
+      original[:projection].should == {:tags => {:$slice => [0, 1]}}
+    end
   end
 
   describe "#fields?" do

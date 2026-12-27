@@ -52,6 +52,7 @@ module Plucky
       end
 
       def paginate(opts={})
+        opts      = opts.dup
         page      = opts.delete(:page)
         limit     = opts.delete(:per_page) || per_page
         total_entries = opts.delete(:total_entries)
@@ -123,7 +124,8 @@ module Plucky
       end
 
       def projection(*args)
-        clone.tap { |query| query.options[:projection] = *args }
+        value = args.size == 1 ? args.first : args
+        clone.tap { |query| query.options[:projection] = value }
       end
 
       def ignore(*args)
@@ -154,7 +156,11 @@ module Plucky
       end
 
       def sort(*args)
-        clone.tap { |query| query.options[:sort] = *args }
+        # Unwrap a lone list of sort pieces, but not a lone [field, direction]
+        # pair, which is a single piece.
+        list  = args.size == 1 && args.first.is_a?(Array) && !args.first[1].is_a?(Numeric)
+        value = list ? args.first : args
+        clone.tap { |query| query.options[:sort] = value }
       end
 
       def where(hash={})

@@ -37,6 +37,25 @@ describe Plucky::Query do
     it "duplicates criteria" do
       @cloned.criteria.should_not equal(@original.criteria)
     end
+
+    it "does not share nested criteria" do
+      original = @original.where(:n.in => [1, 2], :$or => [{:n => 1}])
+      [original.dup, original.clone, original.where(:foo => 'bar')].each do |copy|
+        copy.criteria[:n][:$in] << 99
+        copy.criteria[:$or] << {:n => 2}
+        copy.criteria[:$or].first[:n] = 3
+      end
+      original.criteria.source.should == {:n => {:$in => [1, 2]}, :$or => [{:n => 1}]}
+    end
+
+    it "does not share sort or projection" do
+      original = @original.sort(:n.desc).only(:name)
+      copy     = original.limit(2)
+      copy.options[:sort]["n"] = 1
+      copy.options[:projection][:n] = 1
+      original.options[:sort].should == {"n" => -1}
+      original.options[:projection].should == {:name => 1}
+    end
   end
 
   context "#[]=" do
@@ -180,6 +199,12 @@ describe Plucky::Query do
       subject[:page].should     be_nil
       subject[:per_page].should be_nil
       subject[:name].should     be_nil
+    end
+
+    it "does not modify the options" do
+      opts = {:page => 2, :per_page => 1, :total_entries => 3}.freeze
+      subject.paginate(opts).should == [@john]
+      opts.should == {:page => 2, :per_page => 1, :total_entries => 3}
     end
 
     it "allows total_entries overrides" do
@@ -427,6 +452,19 @@ describe Plucky::Query do
         first(:id => 'john').keys.sort.
         should == ['_id', 'age']
     end
+
+    it "works with comma separated string" do
+      subject.fields("name, n").options[:projection].should     == {"name" => 1, "n" => 1}
+      subject.projection("name, n").options[:projection].should == {"name" => 1, "n" => 1}
+    end
+
+    it "works with symbols, arrays, hashes and no arguments" do
+      subject.fields(:name).options[:projection].should       == {:name => 1}
+      subject.fields(:name, :n).options[:projection].should   == {:name => 1, :n => 1}
+      subject.fields([:name, :n]).options[:projection].should == {:name => 1, :n => 1}
+      subject.fields(:name => 1).options[:projection].should  == {:name => 1}
+      subject.fields.options[:projection].should be_nil
+    end
   end
 
   context "#ignore" do
@@ -529,6 +567,33 @@ describe Plucky::Query do
       subject.sort(:foo.desc).options[:sort].should == {"foo" => -1}
     end
 
+    it "works with array of symbol operators" do
+      subject.sort([:n.desc, :name.asc]).options[:sort].should == {"n" => -1, "name" => 1}
+      subject.order([:n.desc]).options[:sort].should == {"n" => -1}
+    end
+
+    it "works with array of pairs" do
+      subject.sort([[:n, -1], [:name, 1]]).options[:sort].should == {:n => -1, :name => 1}
+      subject.sort([[:n, -1]]).options[:sort].should == {:n => -1}
+    end
+
+    it "works with pairs" do
+      subject.sort([:n, -1]).options[:sort].should == {:n => -1}
+      subject.sort([:n, -1], [:name, 1]).options[:sort].should == {:n => -1, :name => 1}
+    end
+
+    it "works with hash" do
+      sort = {:n => -1}
+      new_query = subject.sort(sort)
+      sort[:name] = 1
+      new_query.options[:sort].should == {:n => -1}
+    end
+
+    it "defaults to empty hash" do
+      subject.sort.options[:sort].should == {}
+      subject.sort(nil).options[:sort].should == {}
+    end
+
     it "works with multiple symbols" do
       subject.sort(:foo, :bar).options[:sort].should == {"foo" => 1, "bar" => 1}
     end
@@ -622,6 +687,27 @@ describe Plucky::Query do
       new_query = subject.where(:name => 'John')
       new_query.should_not equal(subject)
       subject[:name].should be_nil
+    end
+  end
+
+  context "#where with caller owned values" do
+    before  { @query = described_class.new(@collection) }
+    subject { @query }
+
+    it "does not change or store the given time" do
+      time  = Time.new(2020, 1, 1, 0, 0, 0, "+05:00").freeze
+      query = subject.where(:at => time)
+      query[:at].should be_utc
+      query[:at].should == time
+      query[:at].should_not equal(time)
+      time.utc_offset.should == 18000
+    end
+
+    it "is not affected by later changes to the given array" do
+      array   = [1, 2]
+      queries = [subject.where(:n.in => array), subject.where(:n => array)]
+      array << 3
+      queries.each { |query| query[:n].should == {:$in => [1, 2]} }
     end
   end
 

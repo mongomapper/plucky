@@ -23,7 +23,7 @@ module Plucky
       super
       @source = @source.dup
       @source.each do |key, value|
-        self[key] = value.clone if value.duplicable?
+        self[key] = Plucky.copy_value(value) if value.duplicable?
       end
     end
 
