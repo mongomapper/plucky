@@ -51,26 +51,22 @@ describe Plucky do
   end
 
   describe ".safe_duplication" do
-    it "defaults to false" do
-      Plucky.safe_duplication.should be(false)
-    end
-
-    it "can be enabled", :safe_duplication => true do
+    it "defaults to true" do
       Plucky.safe_duplication.should be(true)
     end
 
-    it "is read each time it is needed" do
+    it "can be disabled", :safe_duplication => false do
+      Plucky.safe_duplication.should be(false)
+    end
+
+    it "is read each time it is needed", :safe_duplication => false do
       query = Plucky::Query.new(DB['users'])
       array = [1]
-      begin
-        query[:n] = array # memoizes the normalizers
-        query[:n][:$in].should equal(array)
-        Plucky.safe_duplication = true
-        query[:n] = array
-        query[:n][:$in].should_not equal(array)
-      ensure
-        Plucky.safe_duplication = false
-      end
+      query[:n] = array # memoizes the normalizers
+      query[:n][:$in].should equal(array)
+      Plucky.safe_duplication = true # restored by the around hook
+      query[:n] = array
+      query[:n][:$in].should_not equal(array)
     end
   end
 

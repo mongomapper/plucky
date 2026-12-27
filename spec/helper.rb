@@ -34,12 +34,13 @@ RSpec.configure do |config|
   config.expect_with(:rspec) { |c| c.syntax = :should }
   config.mock_with(:rspec) { |c| c.syntax = :should }
 
-  # Tag examples or groups with :safe_duplication => true to enable the flag.
-  # It is always restored, so that an example can not leak it into others.
+  # Tag examples or groups with :safe_duplication => true (or false) to set the
+  # flag. Untagged examples use the default. It is always restored, so that an
+  # example can not leak it into others.
   config.around(:each) do |example|
     original = Plucky.safe_duplication
     begin
-      Plucky.safe_duplication = true if example.metadata[:safe_duplication]
+      Plucky.safe_duplication = example.metadata[:safe_duplication] if example.metadata.key?(:safe_duplication)
       example.run
     ensure
       Plucky.safe_duplication = original

@@ -201,7 +201,7 @@ describe Plucky::Query do
       subject[:name].should     be_nil
     end
 
-    it "deletes its keys from the options without safe_duplication" do
+    it "deletes its keys from the options without safe_duplication", :safe_duplication => false do
       opts = {:page => 2, :per_page => 1, :total_entries => 3, :name.ne => 'Foo'}
       subject.paginate(opts).should == [@john]
       opts.should == {:name.ne => 'Foo'}
@@ -419,7 +419,7 @@ describe Plucky::Query do
     end
   end
 
-  context "#initialize_copy without safe_duplication" do
+  context "#initialize_copy without safe_duplication", :safe_duplication => false do
     it "shares nested criteria" do
       original = described_class.new(@collection).where(:n.in => [1, 2], :$or => [{:n => [1]}])
       [original.dup, original.clone, original.limit(1)].each do |copy|
@@ -473,7 +473,7 @@ describe Plucky::Query do
         should == ['_id', 'age']
     end
 
-    it "does not split a comma separated string without safe_duplication" do
+    it "does not split a comma separated string without safe_duplication", :safe_duplication => false do
       subject.fields("name, n").options[:projection].should     == {"name, n" => 1}
       subject.projection("name, n").options[:projection].should == {"name, n" => 1}
     end
@@ -634,7 +634,7 @@ describe Plucky::Query do
     end
 
     [:sort, :order].each do |method|
-      context "with a single array given to #{method}, without safe_duplication" do
+      context "with a single array given to #{method}, without safe_duplication", :safe_duplication => false do
         it "raises with an odd number of sort pieces" do
           [[:n.desc], [:n], ['n desc'], [:n.desc, :name, :age]].each do |input|
             lambda { subject.public_send(method, input) }.should raise_error(ArgumentError)
@@ -776,7 +776,7 @@ describe Plucky::Query do
     end
   end
 
-  context "#where with caller owned values, without safe_duplication" do
+  context "#where with caller owned values, without safe_duplication", :safe_duplication => false do
     subject { described_class.new(@collection) }
 
     it "converts the given time to utc" do
