@@ -16,7 +16,8 @@ module Plucky
 
   class << self
     # Public: Should Plucky avoid changing, or sharing, the objects it is given?
-    # Defaults to false, which keeps the behavior of previous versions.
+    # Defaults to true. Set it to false to restore the behavior of previous
+    # versions.
     #
     # When true:
     #
@@ -37,12 +38,12 @@ module Plucky
     #
     # Examples
     #
-    #   Plucky.safe_duplication        # => false
-    #   Plucky.safe_duplication = true
+    #   Plucky.safe_duplication        # => true
+    #   Plucky.safe_duplication = false # restore the previous behavior
     #
     attr_accessor :safe_duplication
   end
-  self.safe_duplication = false
+  self.safe_duplication = true
 
   # Public: Converts value to object id if possible
   #

@@ -24,7 +24,7 @@ describe Plucky::OptionsHash do
     end
   end
 
-  describe "#initialize_copy without safe_duplication" do
+  describe "#initialize_copy without safe_duplication", :safe_duplication => false do
     it "shares nested arrays and hashes" do
       original = described_class.new(:projection => {:tags => {:$slice => [0, 1]}})
       cloned   = original.clone

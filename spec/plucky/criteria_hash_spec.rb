@@ -67,7 +67,7 @@ describe Plucky::CriteriaHash do
     end
   end
 
-  context "#initialize_copy without safe_duplication" do
+  context "#initialize_copy without safe_duplication", :safe_duplication => false do
     it "shares object ids" do
       original = described_class.new({}, :object_ids => [:_id])
       cloned   = original.clone

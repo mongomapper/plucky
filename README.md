@@ -18,13 +18,13 @@ See `examples/query.rb`.
 
 ### `Plucky.safe_duplication`
 
-Defaults to `false`, which keeps the behavior of previous versions. To enable it, set it once when your application boots:
+Defaults to `true`. To restore the behavior of previous versions, set it to `false` once when your application boots:
 
 ```ruby
-Plucky.safe_duplication = true
+Plucky.safe_duplication = false
 ```
 
-When enabled:
+When enabled (the default):
 
 * Times given as criteria are no longer converted to UTC in place, so the caller's `Time` is not changed and frozen Times work.
 * Arrays given as criteria are copied, so changing the Array later does not change the query.

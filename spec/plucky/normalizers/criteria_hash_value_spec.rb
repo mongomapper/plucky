@@ -71,7 +71,7 @@ describe Plucky::Normalizers::CriteriaHashValue do
     end
   end
 
-  context "with a non-utc time, without safe_duplication" do
+  context "with a non-utc time, without safe_duplication", :safe_duplication => false do
     let(:time) { Time.new(2020, 1, 1, 0, 0, 0, "+05:00") }
 
     it "converts the original to utc" do
@@ -89,7 +89,7 @@ describe Plucky::Normalizers::CriteriaHashValue do
     end
   end
 
-  context "with an array, without safe_duplication" do
+  context "with an array, without safe_duplication", :safe_duplication => false do
     it "stores the original array" do
       actual = [[1, 2]]
       subject.call(:foo, :foo, actual)[:$in].should equal(actual)
