@@ -85,15 +85,18 @@ module Plucky
         query.enumerator.first
       end
 
+      # Returns a single document (or nil) when given a single id, and an Array
+      # of documents when given several ids or any Enumerable of ids. A Hash is
+      # an id (e.g. {:a => 1, :b => 2}), not an Enumerable of ids.
       def find(*ids)
         return nil if ids.empty?
 
-        single_id_find = ids.size == 1 && !ids[0].is_a?(Array)
+        single_id_find = ids.size == 1 && !id_list?(ids[0])
 
         if single_id_find
           first(:_id => ids[0])
         else
-          all(:_id => ids.flatten)
+          all(:_id => flatten_ids(ids))
         end
       end
 
@@ -325,6 +328,17 @@ module Plucky
     # Private
     def options_key?(key)
       OptionKeys.include?(key)
+    end
+
+    # Private: Is the value a list of ids, as opposed to a single id? Hashes are
+    # Enumerable, but are valid (composite) ids.
+    def id_list?(value)
+      value.is_a?(Enumerable) && !value.is_a?(Hash)
+    end
+
+    # Private: Like Array#flatten, but for any (nested) list of ids
+    def flatten_ids(ids)
+      ids.flat_map { |id| id_list?(id) ? flatten_ids(id.to_a) : [id] }
     end
 
     # Private: Is the Array a flat list of fields and directions that makes up a
