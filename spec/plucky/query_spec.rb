@@ -776,6 +776,106 @@ describe Plucky::Query do
     end
   end
 
+  context "#where with ranges" do
+    subject { described_class.new(@collection).sort(:age) }
+
+    it "includes the end of inclusive ranges" do
+      subject.where(:age => 26..28).all.should == [@chris, @john]
+    end
+
+    it "does not include the end of exclusive ranges" do
+      subject.where(:age => 26...28).all.should == [@chris]
+    end
+
+    if RUBY_VERSION >= '2.6'
+      it "works with endless ranges" do
+        subject.where(:age => Range.new(28, nil)).all.should == [@john, @steve]
+      end
+    end
+
+    if RUBY_VERSION >= '2.7'
+      it "works with beginless ranges" do
+        subject.where(:age => Range.new(nil, 28)).all.should == [@chris, @john]
+        subject.where(:age => Range.new(nil, 28, true)).all.should == [@chris]
+      end
+
+      it "combines ranges that are open on opposite sides" do
+        query = subject.where(:age => Range.new(27, nil)).where(:age => Range.new(nil, 28))
+        query.criteria_hash.should == {:age => {:$gte => 27, :$lte => 28}}
+        query.all.should == [@john]
+      end
+    end
+
+    it "matches everything with unbounded ranges" do
+      @collection.insert_one('_id' => 'ageless')
+      subject.where(:age => Range.new(nil, nil)).count.should == 4
+      subject.where(:age => Range.new(nil, nil)).where(:age => 28).all.should == [@john]
+    end
+
+    it "works with $not" do
+      subject.where(:age => {:$not => 27..28}).all.should == [@chris, @steve]
+    end
+
+    it "works with $or" do
+      subject.where(:$or => [{:age => 20..26}, {:age => 29..30}]).all.should == [@chris, @steve]
+    end
+
+    it "works with time ranges" do
+      from  = Time.new(2020, 1, 1, 0, 0, 0, "+05:00")
+      to    = Time.new(2020, 1, 2, 0, 0, 0, "+05:00")
+      first = {'_id' => 'first', 'at' => from.getutc}
+      last  = {'_id' => 'last',  'at' => to.getutc}
+      @collection.insert_many([first, last])
+
+      query = subject.where(:at => from...to)
+      query[:at].should == {:$gte => from, :$lt => to}
+      query[:at].values.each { |time| time.should be_utc }
+      query.all.should == [first]
+      subject.where(:at => from..to).sort(:at).all.should == [first, last]
+      from.utc_offset.should == 18000
+    end
+
+    it "works with ranges of string object ids" do
+      ids = Array.new(3) { BSON::ObjectId.new }.sort
+      @collection.insert_many(ids.map { |id| {'_id' => id} })
+      query = described_class.new(@collection).object_ids(:_id)
+      query.where(:_id => ids[0].to_s..ids[1].to_s).sort(:_id).map { |doc| doc['_id'] }.should == ids[0, 2]
+    end
+
+    it "matches the intersection of chained ranges" do
+      ranges = [26..28, 27..29]
+      [ranges, ranges.reverse].each do |first, second|
+        query = subject.where(:age => first).where(:age => second)
+        query.criteria_hash.should == {:$and => [
+          {:age => {:$gte => first.begin,  :$lte => first.end}},
+          {:age => {:$gte => second.begin, :$lte => second.end}},
+        ]}
+        query.all.should == [@john]
+      end
+    end
+
+    it "matches the intersection of more than two chained ranges" do
+      query = subject.where(:age => 20..28).where(:age => 26..29).where(:age => 28..40)
+      query.all.should == [@john]
+    end
+
+    it "matches nothing with chained ranges that do not overlap" do
+      subject.where(:age => 26..27).where(:age => 28..29).all.should == []
+    end
+
+    it "matches both chained ranges and symbol operators" do
+      subject.where(:age => 26..29).where(:age.gte => 28).all.should == [@john, @steve]
+      subject.where(:age.gte => 20).where(:age => 28..29).all.should == [@john, @steve]
+      subject.where(:age => 26..29).where(:age.lt => 28).all.should == [@chris]
+      subject.where(:age => 26..29).where(:age.in => [28, 40]).all.should == [@john]
+    end
+
+    it "matches both chained ranges and plain values" do
+      subject.where(:age => 26..28).where(:age => 28).all.should == [@john]
+      subject.where(:age => 26..28).where(:age => 29).all.should == []
+    end
+  end
+
   context "#where with caller owned values, without safe_duplication" do
     subject { described_class.new(@collection) }
 

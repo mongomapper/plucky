@@ -16,6 +16,7 @@
 - PR-59 Masato Ikeda <masato.ikeda@gmail.com> Add MongoDB 8.0 to CI matrix
 - PR-64 Masato Ikeda <masato.ikeda@gmail.com> Add Ruby 4.0 to CI matrix
 - Scott Taylor <3690+smtlaissezfaire@users.noreply.github.com> Add `Plucky.safe_duplication`, which enables the bug fixes below. It defaults to `false`, which keeps the existing behavior
+- PR-40 miyucy <https://github.com/miyucy> Support Ranges as criteria, e.g. `where(:age => 18..30)` or `where(:created_at => from...to)`, including beginless and endless ranges. Reworked from the original pull request, which this replaces
 
 ### Bug Fixes:
 

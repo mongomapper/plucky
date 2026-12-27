@@ -14,6 +14,14 @@ gem install plucky
 
 See `examples/query.rb`.
 
+Ranges can be used as criteria, and are converted to `$gte` and `$lte` (or `$lt` if the end is excluded):
+
+```ruby
+query.where(:age => 18..30)           # {:age => {:$gte => 18, :$lte => 30}}
+query.where(:created_at => from...to) # {:created_at => {:$gte => from, :$lt => to}}
+query.where(:age => 18..)             # {:age => {:$gte => 18}}
+```
+
 ## Configuration
 
 ### `Plucky.safe_duplication`

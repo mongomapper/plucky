@@ -8,6 +8,10 @@ module Plucky
       # value through another criteria hash to normalize it.
       NestingOperators = Set[:$or, :$and, :$nor]
 
+      # Internal: Operators whose value can be a Hash of comparison operators,
+      # and so can be given a Range.
+      RangeOperators = Set[:$not, :$elemMatch]
+
       def initialize(criteria_hash)
         @criteria_hash = criteria_hash
       end
@@ -44,6 +48,10 @@ module Plucky
             value
           when Hash
             value.each_with_object(value.dup) { |(k, v), hash| hash[k] = call(key, k, v) }
+          when Range
+            # other operators (e.g. $in, $ne) do not take comparison operators,
+            # so leave the Range for the driver to reject
+            range_allowed?(key) ? range_to_hash(parent_key, key, value) : value
           when Regexp
             Regexp.new(value)
           else
@@ -55,6 +63,28 @@ module Plucky
       # Array itself unless Plucky.safe_duplication is enabled
       def to_array(value)
         Plucky.safe_duplication ? Plucky.copy_nested(value.to_a) : value.to_a
+      end
+
+      # Private: Returns a Range as a Hash of comparison operators
+      def range_to_hash(parent_key, key, range)
+        hash = {}
+        hash[:$gte] = range_endpoint(parent_key, key, range.begin) unless range.begin.nil?
+
+        unless range.end.nil?
+          operator = range.exclude_end? ? :$lt : :$lte
+          hash[operator] = range_endpoint(parent_key, key, range.end)
+        end
+
+        # {:field => {}} only matches empty documents, but an unbounded range
+        # has to match everything
+        hash.empty? ? {:$nin => []} : hash
+      end
+
+      # Private: Returns the normalized endpoint of a Range. Times are copied, as
+      # without Plucky.safe_duplication they are converted to UTC in place.
+      def range_endpoint(parent_key, key, endpoint)
+        endpoint = endpoint.dup if endpoint.is_a?(Time)
+        call(parent_key, key, endpoint)
       end
 
       # Private: Ensures value is object id if possible
@@ -80,6 +110,11 @@ module Plucky
       # Private: Returns true or false if key is a nesting operator
       def nesting_operator?(key)
         NestingOperators.include?(key)
+      end
+
+      # Private: Returns true or false if a Range can be the value of key
+      def range_allowed?(key)
+        !modifier?(key) || RangeOperators.include?(key.to_sym)
       end
 
       def modifier?(key)
