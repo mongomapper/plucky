@@ -205,7 +205,7 @@ describe Plucky::Query do
       opts = {:page => 2, :per_page => 1, :total_entries => 3, :name.ne => 'Foo'}
       subject.paginate(opts).should == [@john]
       opts.should == {:name.ne => 'Foo'}
-      lambda { subject.paginate({:page => 2}.freeze) }.should raise_error(FrozenError)
+      lambda { subject.paginate({:page => 2}.freeze) }.should raise_error(RuntimeError) # FrozenError (a RuntimeError) since Ruby 2.5
     end
 
     it "does not modify the options", :safe_duplication => true do
@@ -787,7 +787,7 @@ describe Plucky::Query do
 
     it "raises with a frozen time" do
       time = Time.new(2020, 1, 1, 0, 0, 0, "+05:00").freeze
-      lambda { subject.where(:at => time) }.should raise_error(FrozenError)
+      lambda { subject.where(:at => time) }.should raise_error(RuntimeError) # FrozenError (a RuntimeError) since Ruby 2.5
     end
 
     it "stores the given array" do

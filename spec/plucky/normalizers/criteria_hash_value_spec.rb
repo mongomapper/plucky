@@ -80,7 +80,7 @@ describe Plucky::Normalizers::CriteriaHashValue do
     end
 
     it "raises with frozen times" do
-      lambda { subject.call(:foo, :foo, time.freeze) }.should raise_error(FrozenError)
+      lambda { subject.call(:foo, :foo, time.freeze) }.should raise_error(RuntimeError) # FrozenError (a RuntimeError) since Ruby 2.5
     end
 
     it "converts times in nested clauses" do
