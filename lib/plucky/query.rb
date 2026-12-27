@@ -218,9 +218,10 @@ module Plucky
     end
 
     def merge(other)
-      merged_criteria = @criteria.merge(other.criteria).to_hash
-      merged_options  = @options.merge(other.options).to_hash
-      clone.amend(merged_criteria).amend(merged_options)
+      clone.tap do |query|
+        query.criteria.merge!(other.criteria)
+        query.options.merge!(other.options)
+      end
     end
 
     def to_hash
