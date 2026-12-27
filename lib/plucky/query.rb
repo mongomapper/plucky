@@ -301,16 +301,21 @@ module Plucky
     # opposed to a list of sort pieces (e.g. [:n.desc] or [[:n, -1], [:name, 1]])?
     #
     # [:n, :name] could be either, and is a field and its direction.
+    #
+    # Checked by structure, since Hash[[:n, -1]] returns {} instead of raising
+    # an ArgumentError before Ruby 2.7.
     def sort_pairs?(array)
-      Hash[*array].none? do |field, direction|
-        case field
-          when nil, SymbolOperator, Array, Hash then true
-          else direction.is_a?(SymbolOperator) || direction.is_a?(Array)
-        end
+      nested = array.size == 1 && array.first.is_a?(Array) # [[[:n, -1], [:name, 1]]]
+      pairs  = nested ? array.first : array.each_slice(2)
+      pairs.all? { |pair| pair.is_a?(Array) && pair.size == 2 && sort_pair?(*pair) }
+    end
+
+    # Private
+    def sort_pair?(field, direction)
+      case field
+        when nil, SymbolOperator, Array, Hash then false
+        else !direction.is_a?(SymbolOperator) && !direction.is_a?(Array)
       end
-    rescue ArgumentError
-      # not something that can be converted to a Hash, e.g. [:n] or [[:n, -1]]
-      false
     end
 
     # Private
