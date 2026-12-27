@@ -30,13 +30,13 @@ module Plucky
               value.map  { |v| criteria_hash_class.new(v, options).to_hash }
             elsif parent_key == key && !modifier?(key) && !value.empty?
               # we're not nested and not the value for a symbol operator
-              {:$in => value.to_a}
+              {:$in => to_array(value)}
             else
               # we are a value for a symbol operator or nested hash
-              value.to_a
+              to_array(value)
             end
           when Time
-            value.utc
+            Plucky.safe_duplication ? value.getutc : value.utc
           when String
             if object_id?(key)
               return to_object_id(value)
@@ -49,6 +49,12 @@ module Plucky
           else
             value
         end
+      end
+
+      # Private: Returns value (an Array or Set) as an Array, which is the given
+      # Array itself unless Plucky.safe_duplication is enabled
+      def to_array(value)
+        Plucky.safe_duplication ? Plucky.copy_nested(value.to_a) : value.to_a
       end
 
       # Private: Ensures value is object id if possible

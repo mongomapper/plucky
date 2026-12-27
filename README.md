@@ -14,6 +14,24 @@ gem install plucky
 
 See `examples/query.rb`.
 
+## Configuration
+
+### `Plucky.safe_duplication`
+
+Defaults to `false`, which keeps the behavior of previous versions. To enable it, set it once when your application boots:
+
+```ruby
+Plucky.safe_duplication = true
+```
+
+When enabled:
+
+* Times given as criteria are no longer converted to UTC in place, so the caller's `Time` is not changed and frozen Times work.
+* Arrays given as criteria are copied, so changing the Array later does not change the query.
+* Copies of a query (`dup`, `clone`, and every chained method, such as `where`) no longer share nested Arrays, Hashes and object ids with the original.
+* `paginate` no longer deletes `:page`, `:per_page` and `:total_entries` from the options Hash it is given.
+* `fields`/`projection` split a comma separated String, e.g. `fields("name, age")`, and `sort`/`order` accept a single Array, e.g. `sort([:name.desc, :age])`.
+
 ## Notes
 
 - if you are using Ruby >= 3.4 and Rails <= 7.0, you'll need to add the bigdecimal gem to your Gemfile

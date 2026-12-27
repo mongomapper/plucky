@@ -37,6 +37,25 @@ describe Plucky::Query do
     it "duplicates criteria" do
       @cloned.criteria.should_not equal(@original.criteria)
     end
+
+    it "does not share nested criteria", :safe_duplication => true do
+      original = @original.where(:n.in => [1, 2], :$or => [{:n => 1}])
+      [original.dup, original.clone, original.where(:foo => 'bar')].each do |copy|
+        copy.criteria[:n][:$in] << 99
+        copy.criteria[:$or] << {:n => 2}
+        copy.criteria[:$or].first[:n] = 3
+      end
+      original.criteria.source.should == {:n => {:$in => [1, 2]}, :$or => [{:n => 1}]}
+    end
+
+    it "does not share sort or projection", :safe_duplication => true do
+      original = @original.sort(:n.desc).only(:name)
+      copy     = original.limit(2)
+      copy.options[:sort]["n"] = 1
+      copy.options[:projection][:n] = 1
+      original.options[:sort].should == {"n" => -1}
+      original.options[:projection].should == {:name => 1}
+    end
   end
 
   context "#[]=" do
@@ -180,6 +199,19 @@ describe Plucky::Query do
       subject[:page].should     be_nil
       subject[:per_page].should be_nil
       subject[:name].should     be_nil
+    end
+
+    it "deletes its keys from the options without safe_duplication" do
+      opts = {:page => 2, :per_page => 1, :total_entries => 3, :name.ne => 'Foo'}
+      subject.paginate(opts).should == [@john]
+      opts.should == {:name.ne => 'Foo'}
+      lambda { subject.paginate({:page => 2}.freeze) }.should raise_error(RuntimeError) # FrozenError (a RuntimeError) since Ruby 2.5
+    end
+
+    it "does not modify the options", :safe_duplication => true do
+      opts = {:page => 2, :per_page => 1, :total_entries => 3}.freeze
+      subject.paginate(opts).should == [@john]
+      opts.should == {:page => 2, :per_page => 1, :total_entries => 3}
     end
 
     it "allows total_entries overrides" do
@@ -387,6 +419,19 @@ describe Plucky::Query do
     end
   end
 
+  context "#initialize_copy without safe_duplication" do
+    it "shares nested criteria" do
+      original = described_class.new(@collection).where(:n.in => [1, 2], :$or => [{:n => [1]}])
+      [original.dup, original.clone, original.limit(1)].each do |copy|
+        copy.criteria[:n][:$in].should equal(original.criteria[:n][:$in])
+        # $or clauses are rebuilt when copied, so they are not shared
+        copy.criteria[:$or].first[:n].should_not equal(original.criteria[:$or].first[:n])
+      end
+      original.dup.criteria[:n][:$in] << 99
+      original.criteria[:n].should == {:$in => [1, 2, 99]}
+    end
+  end
+
   context "#[]=" do
     before { @query = described_class.new(@collection) }
 
@@ -426,6 +471,30 @@ describe Plucky::Query do
       subject.fields(:name => 0).
         first(:id => 'john').keys.sort.
         should == ['_id', 'age']
+    end
+
+    it "does not split a comma separated string without safe_duplication" do
+      subject.fields("name, n").options[:projection].should     == {"name, n" => 1}
+      subject.projection("name, n").options[:projection].should == {"name, n" => 1}
+    end
+
+    [true, false].each do |enabled|
+      it "works with other arguments when safe_duplication is #{enabled}", :safe_duplication => enabled do
+        subject.fields([]).options[:projection].should  == {}
+        subject.fields({}).options[:projection].should  == {}
+        subject.fields(nil).options[:projection].should == {nil => 1}
+        subject.fields('').options[:projection].should  == {'' => 1}
+        subject.fields(:name).options[:projection].should       == {:name => 1}
+        subject.fields(:name, :n).options[:projection].should   == {:name => 1, :n => 1}
+        subject.fields([:name, :n]).options[:projection].should == {:name => 1, :n => 1}
+        subject.fields(:name => 1).options[:projection].should  == {:name => 1}
+        subject.fields.options[:projection].should be_nil
+      end
+    end
+
+    it "works with comma separated string", :safe_duplication => true do
+      subject.fields("name, n").options[:projection].should     == {"name" => 1, "n" => 1}
+      subject.projection("name, n").options[:projection].should == {"name" => 1, "n" => 1}
     end
   end
 
@@ -527,6 +596,79 @@ describe Plucky::Query do
 
     it "works with symbol descending" do
       subject.sort(:foo.desc).options[:sort].should == {"foo" => -1}
+    end
+
+    [:sort, :order].each do |method|
+      context "with a single array given to #{method}", :safe_duplication => true do
+        define_singleton_method(:it_sorts) do |description, input, expected|
+          it "works with #{description}" do
+            subject.public_send(method, input).options[:sort].should == expected
+          end
+        end
+
+        meta = {:$meta => 'textScore'}
+
+        # a single field and direction
+        it_sorts "a pair with a number",            [:n, -1],            {:n => -1}
+        it_sorts "a pair with a symbol direction",  [:n, :desc],         {:n => :desc}
+        it_sorts "a pair with a string direction",  [:n, 'desc'],        {:n => 'desc'}
+        it_sorts "a pair with a $meta direction",   [:score, meta],      {:score => meta}
+        it_sorts "a pair of symbols",               [:n, :name],         {:n => :name}
+        it_sorts "a flat list of pairs",            [:n, -1, :name, 1],  {:n => -1, :name => 1}
+        it_sorts "a nested list of pairs",          [[[:n, -1], [:name, 1]]], {:n => -1, :name => 1}
+
+        # a list of sort pieces
+        it_sorts "one symbol operator",             [:n.desc],              {'n' => -1}
+        it_sorts "multiple symbol operators",       [:n.desc, :name.asc],   {'n' => -1, 'name' => 1}
+        it_sorts "a symbol operator and a symbol",  [:n.desc, :name],       {'n' => -1, 'name' => 1}
+        it_sorts "a symbol and a symbol operator",  [:n, :name.desc],       {'n' => 1, 'name' => -1}
+        it_sorts "one symbol",                      [:n],                   {'n' => 1}
+        it_sorts "one string",                      ['n desc'],             {'n' => -1}
+        it_sorts "one array pair",                  [[:n, -1]],             {:n => -1}
+        it_sorts "multiple array pairs",            [[:n, -1], [:name, 1]], {:n => -1, :name => 1}
+        it_sorts "one array pair with $meta",       [[:score, meta]],       {:score => meta}
+        it_sorts "one hash",                        [{:n => -1}],           {:n => -1}
+        it_sorts "multiple hashes",                 [{:n => -1}, {:name => 1}], {:n => -1, :name => 1}
+        it_sorts "nothing",                         [],                     {}
+      end
+    end
+
+    [:sort, :order].each do |method|
+      context "with a single array given to #{method}, without safe_duplication" do
+        it "raises with an odd number of sort pieces" do
+          [[:n.desc], [:n], ['n desc'], [:n.desc, :name, :age]].each do |input|
+            lambda { subject.public_send(method, input) }.should raise_error(ArgumentError)
+          end
+        end
+
+        it "uses the array as fields and directions" do
+          desc, asc = :n.desc, :name.asc
+          subject.public_send(method, [desc, asc]).options[:sort].should == {desc => asc}
+          subject.public_send(method, [:n, -1]).options[:sort].should == {:n => -1}
+          subject.public_send(method, [:n, -1, :name, 1]).options[:sort].should == {:n => -1, :name => 1}
+          subject.public_send(method, []).options[:sort].should == {}
+        end
+      end
+    end
+
+    it "works with multiple pairs", :safe_duplication => true do
+      subject.sort([:n, -1], [:name, 1]).options[:sort].should == {:n => -1, :name => 1}
+    end
+
+    it "works with a symbol and a symbol direction as separate fields", :safe_duplication => true do
+      subject.sort(:n, :desc).options[:sort].should == {'n' => 1, 'desc' => 1}
+    end
+
+    it "works with hash", :safe_duplication => true do
+      sort = {:n => -1}
+      new_query = subject.sort(sort)
+      sort[:name] = 1
+      new_query.options[:sort].should == {:n => -1}
+    end
+
+    it "defaults to empty hash", :safe_duplication => true do
+      subject.sort.options[:sort].should == {}
+      subject.sort(nil).options[:sort].should == {}
     end
 
     it "works with multiple symbols" do
@@ -631,6 +773,49 @@ describe Plucky::Query do
       new_query = subject.where(:name => 'John')
       new_query.should_not equal(subject)
       subject[:name].should be_nil
+    end
+  end
+
+  context "#where with caller owned values, without safe_duplication" do
+    subject { described_class.new(@collection) }
+
+    it "converts the given time to utc" do
+      time = Time.new(2020, 1, 1, 0, 0, 0, "+05:00")
+      subject.where(:at => time)
+      time.should be_utc
+    end
+
+    it "raises with a frozen time" do
+      time = Time.new(2020, 1, 1, 0, 0, 0, "+05:00").freeze
+      lambda { subject.where(:at => time) }.should raise_error(RuntimeError) # FrozenError (a RuntimeError) since Ruby 2.5
+    end
+
+    it "stores the given array" do
+      array   = [1, 2]
+      queries = [subject.where(:n.in => array), subject.where(:n => array)]
+      array << 3
+      queries.each { |query| query[:n].should == {:$in => [1, 2, 3]} }
+    end
+  end
+
+  context "#where with caller owned values", :safe_duplication => true do
+    before  { @query = described_class.new(@collection) }
+    subject { @query }
+
+    it "does not change or store the given time" do
+      time  = Time.new(2020, 1, 1, 0, 0, 0, "+05:00").freeze
+      query = subject.where(:at => time)
+      query[:at].should be_utc
+      query[:at].should == time
+      query[:at].should_not equal(time)
+      time.utc_offset.should == 18000
+    end
+
+    it "is not affected by later changes to the given array" do
+      array   = [1, 2]
+      queries = [subject.where(:n.in => array), subject.where(:n => array)]
+      array << 3
+      queries.each { |query| query[:n].should == {:$in => [1, 2]} }
     end
   end
 

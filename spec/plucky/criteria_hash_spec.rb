@@ -21,6 +21,88 @@ describe Plucky::CriteriaHash do
       @cloned[:comments].should_not equal(@original[:comments])
       @cloned[:tags].should_not equal(@original[:tags])
     end
+
+    it "duplicates object ids", :safe_duplication => true do
+      @cloned.object_ids << :room_id
+      @original.object_ids.should == [:_id]
+    end
+
+    it "normalizes with its own object ids", :safe_duplication => true do
+      id = BSON::ObjectId.new
+      @original[:_id] = id.to_s # memoizes the normalizer
+      cloned = @original.clone
+      cloned.object_ids = [:room_id]
+      cloned[:room_id] = id.to_s
+      cloned[:room_id].should == id
+    end
+
+    it "duplicates deeply nested arrays and hashes", :safe_duplication => true do
+      original = described_class.new(:a => {:$elemMatch => {:b => {:$in => [[1], 2]}}})
+      cloned   = original.clone
+      cloned[:a][:$elemMatch][:b][:$in][0] << 99
+      cloned[:a][:$elemMatch][:c] = 1
+      original.source.should == {:a => {:$elemMatch => {:b => {:$in => [[1], 2]}}}}
+    end
+
+    it "does not change normalized values", :safe_duplication => true do
+      original = described_class.new({
+        :n.in => [1, 2], :tags => ['a'], :empty => [], :none => nil, :sym => :foo,
+        :num => 1, :name => /a/i, :at => Time.now, :_id => BSON::ObjectId.new.to_s,
+        :$or  => [{:n => [1]}, {:$and => [{:n.gt => 1}, {:m => 2}]}],
+        :$and => [{:n => 1}],
+      }, :object_ids => [:_id])
+      original.clone.source.should == original.source
+    end
+
+    it "leaves objects that cannot be cloned alone", :safe_duplication => true do
+      uncloneable = Class.new {
+        def initialize_copy(other)
+          raise TypeError, "can't clone"
+        end
+      }.new
+      original = described_class.new(:foo => uncloneable, :bar => {:$in => [uncloneable]})
+      cloned   = original.clone
+      cloned[:foo].should equal(uncloneable)
+      cloned[:bar][:$in].first.should equal(uncloneable)
+    end
+  end
+
+  context "#initialize_copy without safe_duplication" do
+    it "shares object ids" do
+      original = described_class.new({}, :object_ids => [:_id])
+      cloned   = original.clone
+      cloned.object_ids.should equal(original.object_ids)
+      cloned.object_ids << :room_id
+      original.object_ids.should == [:_id, :room_id]
+    end
+
+    it "keeps normalizing with the object ids of the original" do
+      id = BSON::ObjectId.new
+      original = described_class.new({:_id => id.to_s}, :object_ids => [:_id])
+      cloned   = original.clone
+      cloned.object_ids = [:room_id]
+      cloned[:room_id]  = id.to_s
+      cloned[:room_id].should == id.to_s
+    end
+
+    it "shares nested arrays and hashes" do
+      original = described_class.new(:n => {:$in => [1]}, :$or => [{:n => [1]}])
+      [original.dup, original.clone].each do |copy|
+        copy[:n][:$in].should equal(original[:n][:$in])
+        # $or clauses are rebuilt when copied, so they are not shared
+        copy[:$or].first[:n].should_not equal(original[:$or].first[:n])
+      end
+    end
+
+    it "raises for objects that cannot be cloned" do
+      uncloneable = Class.new {
+        def initialize_copy(other)
+          raise TypeError, "can't clone"
+        end
+      }.new
+      original = described_class.new(:foo => uncloneable)
+      lambda { original.clone }.should raise_error(TypeError, "can't clone")
+    end
   end
 
   context "#object_ids=" do

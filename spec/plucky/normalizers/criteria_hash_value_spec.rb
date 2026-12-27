@@ -41,7 +41,79 @@ describe Plucky::Normalizers::CriteriaHashValue do
     end
   end
 
+  context "with a non-utc time", :safe_duplication => true do
+    let(:time) { Time.new(2020, 1, 1, 0, 0, 0, "+05:00") }
+
+    it "does not change the original" do
+      result = subject.call(:foo, :foo, time)
+      result.should be_utc
+      result.should eq(time)
+      result.should_not equal(time)
+      time.utc_offset.should == 18000
+    end
+
+    it "works with frozen times" do
+      result = subject.call(:foo, :foo, time.freeze)
+      result.should be_utc
+      result.should eq(time)
+    end
+
+    it "does not change times in nested clauses" do
+      result = subject.call(:$or, :$or, [{:at => time}])
+      result.first[:at].should be_utc
+      result.should eq([{:at => time}])
+      time.utc_offset.should == 18000
+    end
+
+    it "does not change times in arrays" do
+      subject.call(:foo, :foo, [time]).should eq({:$in => [time]})
+      time.utc_offset.should == 18000
+    end
+  end
+
+  context "with a non-utc time, without safe_duplication" do
+    let(:time) { Time.new(2020, 1, 1, 0, 0, 0, "+05:00") }
+
+    it "converts the original to utc" do
+      subject.call(:foo, :foo, time).should equal(time)
+      time.should be_utc
+    end
+
+    it "raises with frozen times" do
+      lambda { subject.call(:foo, :foo, time.freeze) }.should raise_error(RuntimeError) # FrozenError (a RuntimeError) since Ruby 2.5
+    end
+
+    it "converts times in nested clauses" do
+      subject.call(:$or, :$or, [{:at => time}]).first[:at].should equal(time)
+      time.should be_utc
+    end
+  end
+
+  context "with an array, without safe_duplication" do
+    it "stores the original array" do
+      actual = [[1, 2]]
+      subject.call(:foo, :foo, actual)[:$in].should equal(actual)
+      subject.call(:foo, :$in, actual).should equal(actual)
+    end
+  end
+
   context "with an array" do
+    it "does not store the original array", :safe_duplication => true do
+      actual = [1, 2]
+      in_result       = subject.call(:foo, :foo, actual)
+      operator_result = subject.call(:foo, :$in, actual)
+      actual << 3
+      in_result.should eq({:$in => [1, 2]})
+      operator_result.should eq([1, 2])
+    end
+
+    it "does not store original arrays nested in the array", :safe_duplication => true do
+      actual = [[1, 2]]
+      result = subject.call(:foo, :$in, actual)
+      actual.first << 3
+      result.should eq([[1, 2]])
+    end
+
     it "defaults to $in" do
       actual = [1,2,3]
       expected = {:$in => [1,2,3]}

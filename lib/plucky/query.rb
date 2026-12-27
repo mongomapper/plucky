@@ -52,6 +52,7 @@ module Plucky
       end
 
       def paginate(opts={})
+        opts      = opts.dup if Plucky.safe_duplication
         page      = opts.delete(:page)
         limit     = opts.delete(:per_page) || per_page
         total_entries = opts.delete(:total_entries)
@@ -123,7 +124,14 @@ module Plucky
       end
 
       def projection(*args)
-        clone.tap { |query| query.options[:projection] = *args }
+        unless Plucky.safe_duplication
+          return clone.tap { |query| query.options[:projection] = *args }
+        end
+
+        # The normalizer only splits a comma separated String outside of an Array
+        list  = args.size == 1 && args.first.is_a?(String) && args.first.include?(',')
+        value = list ? args.first : args
+        clone.tap { |query| query.options[:projection] = value }
       end
 
       def ignore(*args)
@@ -154,7 +162,13 @@ module Plucky
       end
 
       def sort(*args)
-        clone.tap { |query| query.options[:sort] = *args }
+        unless Plucky.safe_duplication
+          return clone.tap { |query| query.options[:sort] = *args }
+        end
+
+        list  = args.size == 1 && args.first.is_a?(Array) && !sort_pairs?(args.first)
+        value = list ? args.first : args
+        clone.tap { |query| query.options[:sort] = value }
       end
 
       def where(hash={})
@@ -289,6 +303,28 @@ module Plucky
     # Private
     def options_key?(key)
       OptionKeys.include?(key)
+    end
+
+    # Private: Is the Array a flat list of fields and directions that makes up a
+    # single sort piece (e.g. [:n, -1] or [:score, {:$meta => 'textScore'}]), as
+    # opposed to a list of sort pieces (e.g. [:n.desc] or [[:n, -1], [:name, 1]])?
+    #
+    # [:n, :name] could be either, and is a field and its direction.
+    #
+    # Checked by structure, since Hash[[:n, -1]] returns {} instead of raising
+    # an ArgumentError before Ruby 2.7.
+    def sort_pairs?(array)
+      nested = array.size == 1 && array.first.is_a?(Array) # [[[:n, -1], [:name, 1]]]
+      pairs  = nested ? array.first : array.each_slice(2)
+      pairs.all? { |pair| pair.is_a?(Array) && pair.size == 2 && sort_pair?(*pair) }
+    end
+
+    # Private
+    def sort_pair?(field, direction)
+      case field
+        when nil, SymbolOperator, Array, Hash then false
+        else !direction.is_a?(SymbolOperator) && !direction.is_a?(Array)
+      end
     end
 
     # Private

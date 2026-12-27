@@ -15,8 +15,18 @@
 - PR-57 Masato Ikeda <masato.ikeda@gmail.com> Add Ruby 3.4 to CI matrix
 - PR-59 Masato Ikeda <masato.ikeda@gmail.com> Add MongoDB 8.0 to CI matrix
 - PR-64 Masato Ikeda <masato.ikeda@gmail.com> Add Ruby 4.0 to CI matrix
+- Scott Taylor <3690+smtlaissezfaire@users.noreply.github.com> Add `Plucky.safe_duplication`, which enables the bug fixes below. It defaults to `false`, which keeps the existing behavior
 
 ### Bug Fixes:
+
+These only apply when `Plucky.safe_duplication = true` (the default is `false`):
+
+- Scott Taylor <3690+smtlaissezfaire@users.noreply.github.com> Do not convert the caller's Time objects to UTC in place (frozen Times now work)
+- Scott Taylor <3690+smtlaissezfaire@users.noreply.github.com> Store a copy of Arrays given as criteria, so later changes to them do not affect the query
+- Scott Taylor <3690+smtlaissezfaire@users.noreply.github.com> Do not share nested criteria, options and object ids between a query and its copies
+- Scott Taylor <3690+smtlaissezfaire@users.noreply.github.com> Do not modify the options hash given to `paginate`
+- Scott Taylor <3690+smtlaissezfaire@users.noreply.github.com> Support comma separated Strings in `fields`/`projection` and a single Array in `sort`/`order`
+
 
 - Fix merging of criteria for the same field, e.g. `where(:bar.nin => [1]).where(:bar => 4)`. Conditions which can not be combined
   without changing their meaning are now kept as separate `$and` clauses instead of being turned into `$in`, and merging no longer

@@ -30,10 +30,20 @@ module Plucky
 
     def initialize_copy(original)
       super
-      @options = @options.dup
-      @source  = @source.dup
-      @source.each do |key, value|
-        self[key] = value.clone if value.duplicable?
+      if Plucky.safe_duplication
+        @options = Plucky.copy_nested(@options)
+        @source  = @source.dup
+        # the memoized default normalizer uses the object ids of the original
+        @value_normalizer = nil
+        @source.each do |key, value|
+          self[key] = Plucky.copy_value(value) if value.duplicable?
+        end
+      else
+        @options = @options.dup
+        @source  = @source.dup
+        @source.each do |key, value|
+          self[key] = value.clone if value.duplicable?
+        end
       end
     end
 
