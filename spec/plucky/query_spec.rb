@@ -756,6 +756,82 @@ describe Plucky::Query do
     end
   end
 
+  context "#read_preference" do
+    before  { @query = described_class.new(@collection) }
+    subject { @query }
+
+    it "works with a symbol mode" do
+      new_query = subject.read_preference(:secondary_preferred)
+      new_query.options[:read].should == :secondary_preferred
+      new_query.view.read.should be_a(Mongo::ServerSelector::SecondaryPreferred)
+    end
+
+    it "works with a hash" do
+      new_query = subject.read_preference(:mode => :secondary, :tag_sets => [{'dc' => 'syd'}])
+      selector  = new_query.view.read
+      selector.should be_a(Mongo::ServerSelector::Secondary)
+      selector.tag_sets.should == [{'dc' => 'syd'}]
+    end
+
+    it "overwrites existing read preference" do
+      new_query = subject.read_preference(:secondary).read_preference(:nearest)
+      new_query.view.read.should be_a(Mongo::ServerSelector::Nearest)
+    end
+
+    it "clears the read preference with nil" do
+      secondary = subject.read_preference(:secondary)
+      cleared   = secondary.read_preference(nil)
+      cleared.options[:read].should be_nil
+      cleared.view.options.should_not have_key(:read)
+      cleared.all.size.should == 3
+      secondary.options[:read].should == :secondary
+    end
+
+    it "returns new instance of query" do
+      new_query = subject.read_preference(:secondary)
+      new_query.should be_instance_of(described_class)
+      new_query.should_not equal(subject)
+      subject[:read].should be_nil
+    end
+
+    it "preserves other options and criteria when chaining" do
+      new_query = subject.where(:age => 28).limit(5).read_preference(:secondary).skip(2)
+      new_query.criteria.source.should == {:age => 28}
+      new_query.options.source.should == {:limit => 5, :read => :secondary, :skip => 2}
+    end
+
+    [true, false].each do |enabled|
+      it "copies the given hash when safe_duplication is #{enabled}", :safe_duplication => enabled do
+        preference = {:mode => :secondary, :tag_sets => [{'dc' => 'syd'}]}
+        new_query  = subject.read_preference(preference)
+        preference[:tag_sets] << {}
+        preference[:mode] = :nearest
+        new_query.options[:read].should == {:mode => :secondary, :tag_sets => [{'dc' => 'syd'}]}
+      end
+    end
+
+    it "raises when executed with anything else" do
+      query = subject.read_preference("secondary")
+      lambda { query.all }.should raise_error(/Unexpected read options/)
+    end
+
+    it "can be used with all, first, count, distinct and explain" do
+      query = subject.where(:age.gt => 26).sort(:age).read_preference(:primary_preferred)
+      query.all.should == [@john, @steve]
+      query.first.should == @john
+      query.count.should == 2
+      query.distinct(:age).sort.should == [28, 29]
+      query.explain.should have_key('queryPlanner')
+    end
+
+    it "is used by distinct" do
+      selector = Mongo::ServerSelector.get(:mode => :secondary)
+      view     = @collection.find
+      @collection.should_receive(:find).with({:age => 28}, {:read => selector}).and_return(view)
+      subject.where(:age => 28).read_preference(:secondary).distinct(:age)
+    end
+  end
+
   context "#sort" do
     before  { @query = described_class.new(@collection) }
     subject { @query }
