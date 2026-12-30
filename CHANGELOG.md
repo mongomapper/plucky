@@ -9,7 +9,12 @@
 
 ### Enhancements:
 
+- Antsiscool Add `Query#read_preference` to choose which members of a replica set to read from, by mode (`read_preference(:secondary_preferred)`) or with options (`read_preference(:mode => :secondary, :tag_sets => [...])`)
+
 ### Bug Fixes:
+
+- Antsiscool Fix `explain` raising a TypeError when the `:read` option is set
+- Antsiscool Use the `:read` option in `distinct`, which ignored it
 
 ### Doc Fixes:
 

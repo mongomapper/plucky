@@ -123,7 +123,7 @@ module Plucky
 
       def distinct(key, opts = {})
         query = clone.amend(opts)
-        query.collection.distinct(key, query.criteria_hash)
+        query.collection.find(query.criteria_hash, query.read_options).distinct(key)
       end
 
       def projection(*args)
@@ -169,6 +169,26 @@ module Plucky
         as_given = args.size == 1 && [NilClass, String, Hash].any? { |type| args.first.is_a?(type) }
         value    = as_given ? Plucky.copy_value(args.first) : Hash[args.map { |field| [field, 1] }]
         clone.tap { |query| query.options[:hint] = value }
+      end
+
+      # Public: Choose which members of a replica set the query can read from.
+      #
+      # preference - A Symbol mode (:primary, :primary_preferred, :secondary,
+      #              :secondary_preferred or :nearest), or a Hash with a :mode
+      #              and any other options the driver supports, such as
+      #              :tag_sets. nil clears it, so that the read
+      #              preference of the collection is used.
+      #
+      # Examples
+      #
+      #   query.read_preference(:secondary_preferred)
+      #   query.read_preference(:mode => :secondary, :tag_sets => [{'dc' => 'syd'}])
+      #   query.read_preference(nil)
+      #
+      # Returns a new Query.
+      def read_preference(preference)
+        value = Plucky.copy_value(preference)
+        clone.tap { |query| query.options[:read] = value }
       end
 
       def reverse
@@ -272,7 +292,7 @@ module Plucky
     end
 
     def explain
-      @collection.find(criteria_hash, options_hash).explain
+      view.explain
     end
 
     def inspect
@@ -293,14 +313,8 @@ module Plucky
     def view
       driver_opts = options_hash.dup
       driver_opts.delete :transformer
-      case driver_opts[:read]
-      when Hash
-        driver_opts[:read] = Mongo::ServerSelector.get(driver_opts[:read])
-      when Symbol
-        driver_opts[:read] = Mongo::ServerSelector.get(mode: driver_opts[:read])
-      else
-        raise "Unexpected read options: #{driver_opts[:read]} - expected hash or symbol"
-      end if driver_opts.has_key?(:read)
+      driver_opts.delete :read
+      driver_opts.merge!(read_options)
 
       @collection.find(criteria_hash, driver_opts)
     end
@@ -310,6 +324,23 @@ module Plucky
         Transformer.new(view, transformer).to_enum
       else
         view.to_enum
+      end
+    end
+
+  protected
+
+    # Private: The :read option in the form the driver expects, or an empty Hash
+    # if there is no read preference.
+    def read_options
+      case read = options_hash[:read]
+      when nil
+        {}
+      when Hash
+        {:read => Mongo::ServerSelector.get(read)}
+      when Symbol
+        {:read => Mongo::ServerSelector.get(:mode => read)}
+      else
+        raise "Unexpected read options: #{read} - expected hash or symbol"
       end
     end
 
